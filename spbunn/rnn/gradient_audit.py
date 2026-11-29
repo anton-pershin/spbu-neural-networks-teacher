@@ -128,6 +128,7 @@ def _direct_cell_path_norms(
             product = product * forget_gates[time_index + 1].detach().to(torch.float64)
         direct_norms = (reference_gradients * product).norm(dim=-1)
         ratios[valid, time_index] = direct_norms[valid] / reference_norms[valid]
+    # With no valid sequence, any row preserves the intended all-NaN convention.
     mean_ratios = ratios[valid].mean(dim=0) if bool(valid.any()) else ratios[0]
     return tuple(float(value) for value in mean_ratios.flip(0))
 

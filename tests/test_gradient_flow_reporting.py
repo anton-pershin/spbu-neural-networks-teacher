@@ -43,6 +43,11 @@ def test_report_contains_equations_all_cases_and_limitations() -> None:
         "Orthogonal RNN",
         "LSTM",
         "gap 200",
+        "Why this experiment matters",
+        "Short version",
+        "For a small example",
+        "What we can and cannot conclude",
+        "In plain language",
         "Better gradient flow does not guarantee task learning",
         ".internal/investigations/gradient-flow-audit/index.html",
     ):
@@ -69,10 +74,10 @@ def test_figure_scales_pruning_fonts_and_local_svg_text() -> None:
     for figure_index, figure in enumerate(report.figures):
         for axis in figure.figure.axes:
             assert axis.get_xlabel()
-            assert float(axis.xaxis.label.get_fontsize()) >= 20
-            assert float(axis.yaxis.label.get_fontsize()) >= 20
+            assert float(axis.xaxis.label.get_fontsize()) == 14
+            assert float(axis.yaxis.label.get_fontsize()) == 14
             for tick in axis.get_xticklabels() + axis.get_yticklabels():
-                assert float(tick.get_fontsize()) >= 16
+                assert float(tick.get_fontsize()) == 12
             for line in axis.lines:
                 assert line.get_linewidth() >= 2
                 if figure_index == 1 and line.get_linestyle() != "--":
@@ -80,6 +85,9 @@ def test_figure_scales_pruning_fonts_and_local_svg_text() -> None:
                     assert line.get_markersize() >= 7
                 elif figure_index != 1:
                     assert _point_count(line) <= 5
+        for legend in figure.figure.legends:
+            for text in legend.get_texts():
+                assert float(text.get_fontsize()) == 12
     for axis in report.figures[2].figure.axes:
         assert axis.get_yscale() == "log"
         assert axis.get_ylim()[0] == DISPLAY_ZERO_FLOOR

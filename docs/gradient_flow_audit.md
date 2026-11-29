@@ -150,6 +150,8 @@ RNN gradients can underflow to exact zero in float32 while remaining finite and 
 
 ## Report artifacts
 
+The report combines the equations and numerical tables with plain-language motivation, a concrete copy example, reading instructions, observed interpretations, and explicit conclusions and limitations. Its captions explain how to read each curve instead of only naming the plotted data.
+
 The run directory contains `gradient_flow_audit.html` and one SVG or PNG artifact for each stem:
 
 | Stem | Content |
@@ -160,7 +162,7 @@ The run directory contains `gradient_flow_audit.html` and one SVG or PNG artifac
 | `gradient_flow_cell_path` | Longest-gap full/direct/mean-gate/reference comparison before and after training |
 | `gradient_flow_forget_gates` | Per-time mean forget activation at the delimiter and through each gap |
 
-Figures have detailed HTML captions, no internal titles, large labels, and linewidth 2. Displayed long curves are pruned to at most 65 uniformly spaced points with preserved endpoints. Stored numerical arrays remain complete. The shared writer applies the normal 102,400-byte SVG/PNG threshold.
+Figures have detailed HTML captions, no internal titles, 14-point axis labels, 12-point tick and legend text, and linewidth 2. Displayed long curves are pruned to at most 65 uniformly spaced points with preserved endpoints. Stored numerical arrays remain complete. The shared writer applies the normal 102,400-byte SVG/PNG threshold.
 
 The approved visual investigation is retained separately at `.internal/investigations/gradient-flow-audit/index.html`. It is a standalone offline-capable HTML file with embedded figures, data, JavaScript, and MathJax. It contains the same three measurement definitions, three controlled animations, and the five confirmed decisions. It is evidence for the investigation, not an input to the executable pipeline.
 
