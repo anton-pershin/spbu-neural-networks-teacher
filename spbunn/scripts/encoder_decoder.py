@@ -26,6 +26,7 @@ def encoder_decoder(cfg: DictConfig) -> None:
         result,
         title=cfg.report.title,
         artifact_name=cfg.report.artifact_name,
+        architecture_figure_name=cfg.report.architecture_figure_name,
         training_figure_name=cfg.report.training_figure_name,
         gradients_figure_name=cfg.report.gradients_figure_name,
     )

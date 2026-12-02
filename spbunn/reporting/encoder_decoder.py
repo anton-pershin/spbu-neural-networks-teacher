@@ -4,7 +4,9 @@ from html import escape
 from typing import Any, cast
 
 import matplotlib.pyplot as plt
+from matplotlib.axes import Axes
 from matplotlib.figure import Figure
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
 from spbunn.encoder_decoder.pipeline import EncoderDecoderExperimentResult
 from spbunn.encoder_decoder.training import TrainingPoint, TranslationExample
@@ -24,6 +26,7 @@ def build_encoder_decoder_report(
     *,
     title: str,
     artifact_name: str,
+    architecture_figure_name: str,
     training_figure_name: str,
     gradients_figure_name: str,
 ) -> ReportModel:
@@ -54,6 +57,7 @@ def build_encoder_decoder_report(
         }
     ):
         figures = (
+            _architecture_figure(architecture_figure_name),
             _training_figure(result, training_figure_name),
             _gradient_figure(result, gradients_figure_name),
         )
@@ -105,7 +109,8 @@ def _model_section() -> str:
         "<p>The encoder reads the source BPE sequence in both directions. Only "
         "the final forward and backward states are retained. A linear bridge and "
         "a tanh transformation convert their concatenation into the initial "
-        "decoder state. All intermediate encoder outputs are discarded.</p>"
+        "decoder state. All intermediate encoder outputs are discarded. Figure 1 "
+        "summarizes this state flow and the two decoder input modes.</p>"
         r"<p>In compact form, the bridge is \(\bm{h}^{d}_{0}=\tanh(\bm{W}_{c}"
         r"[\overrightarrow{\bm{h}}^{e}_{T};"
         r"\overleftarrow{\bm{h}}^{e}_{0}]+\bm{b}_{c})\). "
@@ -145,8 +150,8 @@ def _training_section(result: EncoderDecoderExperimentResult) -> str:
     best_loss = min(result.training.history, key=lambda point: point.validation.loss)
     return (
         "<section><h2>Behavior during training</h2>"
-        "<p>The first figure separates teacher-forced loss from free-running "
-        "validation exact match. The second shows optimization scale before "
+        "<p>The second figure separates teacher-forced loss from free-running "
+        "validation exact match. The third shows optimization scale before "
         "gradient clipping. The table retains every epoch, including the initial "
         "untrained state.</p>"
         f"<p><strong>Observed selection:</strong> epoch {result.training.best_epoch} "
@@ -267,6 +272,149 @@ def _limitations_section(result: EncoderDecoderExperimentResult) -> str:
     )
 
 
+def _architecture_figure(artifact_name: str) -> FigureModel:
+    """Draw the complete final-state-only data flow without an attention path."""
+    figure = plt.figure(figsize=(17, 8), FigureClass=_SvgTextFigure)
+    axis = figure.add_subplot(111)
+    axis.set(xlim=(0, 17), ylim=(0, 8))
+    axis.axis("off")
+    boxes = (
+        (0.2, 4.5, 1.7, 1.2, "English\nsentence", "#e8eef7"),
+        (2.3, 4.5, 1.7, 1.2, "Source\nBPE tokens", "#e8eef7"),
+        (4.7, 5.9, 2.1, 1.1, "Forward GRU\nleft to right", "#ede9fe"),
+        (4.7, 3.1, 2.1, 1.1, "Backward GRU\nright to left", "#ede9fe"),
+        (
+            7.6,
+            4.5,
+            2.0,
+            1.2,
+            "Final states only\nforward [T]\nbackward [0]",
+            "#fef3c7",
+        ),
+        (10.2, 4.5, 1.5, 1.2, "Linear\n+ tanh", "#fef3c7"),
+        (12.3, 4.5, 1.9, 1.2, "GRU decoder\nand readout", "#dcfce7"),
+        (14.9, 4.5, 1.8, 1.2, "Russian BPE\nand text", "#dcfce7"),
+        (10.2, 1.4, 1.5, 1.1, "Reference\ntokens", "#e8eef7"),
+        (
+            4.7,
+            0.4,
+            4.9,
+            1.3,
+            "Intermediate encoder outputs are discarded\n"
+            "No attention path to the decoder",
+            "#fff7ed",
+        ),
+    )
+    for x, y, width, height, text, color in boxes:
+        _architecture_box(axis, x, y, width, height, text, color)
+    for start, end in (
+        ((1.9, 5.1), (2.3, 5.1)),
+        ((4.0, 5.1), (4.7, 6.4)),
+        ((4.0, 5.1), (4.7, 3.7)),
+        ((6.8, 6.4), (7.6, 5.4)),
+        ((6.8, 3.7), (7.6, 4.8)),
+        ((9.6, 5.1), (10.2, 5.1)),
+        ((11.7, 5.1), (12.3, 5.1)),
+        ((14.2, 5.1), (14.9, 5.1)),
+    ):
+        _architecture_arrow(axis, start, end)
+    _architecture_arrow(axis, (11.0, 2.5), (12.5, 4.5), linestyle="--", color="#64748b")
+    axis.text(
+        11.1,
+        3.25,
+        "teacher forcing",
+        ha="center",
+        va="center",
+        fontsize=13,
+        color="#475569",
+    )
+    _architecture_arrow(
+        axis,
+        (13.8, 4.5),
+        (12.8, 4.5),
+        connection_style="arc3,rad=-0.55",
+        color="#047857",
+    )
+    axis.text(
+        13.4,
+        2.65,
+        "greedy: previous\nprediction",
+        ha="center",
+        va="center",
+        fontsize=13,
+        color="#047857",
+    )
+    axis.text(5.75, 7.45, "ENCODER", ha="center", fontsize=15, weight="bold")
+    axis.text(13.25, 6.15, "DECODER", ha="center", fontsize=15, weight="bold")
+    figure.subplots_adjust(left=0.01, right=0.99, top=0.99, bottom=0.01)
+    return FigureModel(
+        figure=figure,
+        artifact_name=artifact_name,
+        caption=(
+            "Figure 1 — Model architecture. Source BPE tokens enter forward and "
+            "backward GRU encoders. Only their final states enter the linear/tanh "
+            "bridge, which initializes the GRU decoder. Intermediate encoder "
+            "outputs are discarded, and there is no attention connection. During "
+            "training, the dashed path supplies reference tokens for teacher "
+            "forcing. During greedy translation, the loop feeds back the previous "
+            "prediction. The decoder produces Russian BPE tokens and reconstructed "
+            "text."
+        ),
+    )
+
+
+def _architecture_box(
+    axis: Axes,
+    x: float,
+    y: float,
+    width: float,
+    height: float,
+    text: str,
+    face_color: str,
+) -> None:
+    patch = FancyBboxPatch(
+        (x, y),
+        width,
+        height,
+        boxstyle="round,pad=0.04,rounding_size=0.08",
+        linewidth=2,
+        edgecolor="#334155",
+        facecolor=face_color,
+    )
+    axis.add_patch(patch)
+    axis.text(
+        x + width / 2,
+        y + height / 2,
+        text,
+        ha="center",
+        va="center",
+        fontsize=14,
+        linespacing=1.35,
+    )
+
+
+def _architecture_arrow(
+    axis: Axes,
+    start: tuple[float, float],
+    end: tuple[float, float],
+    *,
+    linestyle: str = "-",
+    color: str = "#334155",
+    connection_style: str = "arc3,rad=0",
+) -> None:
+    arrow = FancyArrowPatch(
+        start,
+        end,
+        arrowstyle="-|>",
+        mutation_scale=18,
+        linewidth=2,
+        linestyle=linestyle,
+        color=color,
+        connectionstyle=connection_style,
+    )
+    axis.add_patch(arrow)
+
+
 def _training_figure(
     result: EncoderDecoderExperimentResult, artifact_name: str
 ) -> FigureModel:
@@ -307,7 +455,7 @@ def _training_figure(
         figure=figure,
         artifact_name=artifact_name,
         caption=(
-            "Figure 1 — Training loss, teacher-forced validation loss, and "
+            "Figure 2 — Training loss, teacher-forced validation loss, and "
             "free-running validation exact match. The green vertical line marks "
             "the selected best-exact checkpoint. Falling loss can coexist with "
             "unchanged or falling exact match because greedy decoding feeds back "
@@ -344,7 +492,7 @@ def _gradient_figure(
         figure=figure,
         artifact_name=artifact_name,
         caption=(
-            "Figure 2 — Global parameter-gradient norms measured before clipping "
+            "Figure 3 — Global parameter-gradient norms measured before clipping "
             "to norm 1. The blue line averages mini-batch norms within each epoch; "
             "the orange line shows the maximum. The selected checkpoint is marked "
             "in green. These diagnostics expose scale changes without claiming "

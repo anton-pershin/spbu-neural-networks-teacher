@@ -116,14 +116,15 @@ The run directory contains:
 | Artifact | Content |
 |---|---|
 | `encoder_decoder.html` | Model and metric explanations, complete history, all checkpoint translations, final metrics, shortest-input diagnostics, attribution, and limitations |
+| `encoder_decoder_architecture.svg` | Source BPE, forward/backward encoder paths, final-state bridge, teacher forcing, greedy feedback, and the explicit no-attention constraint |
 | `encoder_decoder_training.svg` or `.png` | Training/validation loss and validation exact match with the selected checkpoint |
 | `encoder_decoder_gradients.svg` or `.png` | Mean and maximum pre-clip gradient norms with the selected checkpoint |
 
-Figures have detailed captions, no internal titles, 14-point axis labels, 12-point tick and legend text, and linewidth at least 2. The shared writer applies the normal 102,400-byte SVG/PNG threshold. MathJax is embedded for offline use.
+The architecture diagram and numerical figures have detailed captions and no internal titles. Numerical axes use 14-point labels, 12-point tick and legend text, and linewidth at least 2. The architecture uses labeled boxes and arrows, with SVG text retained for readability. The shared writer applies the normal 102,400-byte SVG/PNG threshold; the architecture remains SVG. MathJax is embedded for offline use.
 
 ## Reduced test configuration
 
-`config/config_test_encoder_decoder.yaml` uses the same packaged corpus but only 64 training, 16 validation, and 16 test rows. It uses 20 BPE merges, embedding and hidden size 8, two epochs, batch size 8, and one PyTorch thread. It writes `test_encoder_decoder.html` and both figures.
+`config/config_test_encoder_decoder.yaml` uses the same packaged corpus but only 64 training, 16 validation, and 16 test rows. It uses 20 BPE merges, embedding and hidden size 8, two epochs, batch size 8, and one PyTorch thread. It writes `test_encoder_decoder.html` and all three figures.
 
 ```bash
 python -m spbunn.scripts.encoder_decoder \

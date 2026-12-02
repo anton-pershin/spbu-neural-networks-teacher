@@ -137,6 +137,7 @@ def test_executable_pipeline_writes_complete_offline_report(tmp_path: Path) -> N
     assert "Trained behavior at epoch" in html
     image_names = re.findall(r'<img src="([^"]+)"', html)
     assert {Path(name).stem for name in image_names} == {
+        "encoder_decoder_architecture",
         "encoder_decoder_training",
         "encoder_decoder_gradients",
     }
@@ -146,6 +147,9 @@ def test_executable_pipeline_writes_complete_offline_report(tmp_path: Path) -> N
         assert image_path.suffix in {".svg", ".png"}
         alternative = ".png" if image_path.suffix == ".svg" else ".svg"
         assert not image_path.with_suffix(alternative).exists()
+    architecture = run_directory / "encoder_decoder_architecture.svg"
+    assert architecture.is_file()
+    assert 0 < architecture.stat().st_size <= 102_400
     assert not list(working_directory.glob("*.svg"))
     assert not list(working_directory.glob("*.png"))
 

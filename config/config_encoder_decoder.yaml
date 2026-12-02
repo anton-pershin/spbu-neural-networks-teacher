@@ -33,5 +33,6 @@ training:
 report:
   title: Training an encoder-decoder for English-to-Russian translation
   artifact_name: encoder_decoder.html
+  architecture_figure_name: encoder_decoder_architecture
   training_figure_name: encoder_decoder_training
   gradients_figure_name: encoder_decoder_gradients

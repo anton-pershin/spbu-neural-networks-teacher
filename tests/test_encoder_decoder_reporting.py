@@ -16,6 +16,7 @@ def _report(result=None, title="Test encoder-decoder"):
         result or reduced_encoder_decoder_result(),
         title=title,
         artifact_name="test_encoder_decoder.html",
+        architecture_figure_name="encoder_decoder_architecture",
         training_figure_name="encoder_decoder_training",
         gradients_figure_name="encoder_decoder_gradients",
     )
@@ -29,6 +30,7 @@ def test_report_contains_model_equations_history_samples_and_attribution() -> No
 
     assert report.artifact_name == "test_encoder_decoder.html"
     assert tuple(figure.artifact_name for figure in report.figures) == (
+        "encoder_decoder_architecture",
         "encoder_decoder_training",
         "encoder_decoder_gradients",
     )
@@ -86,6 +88,39 @@ def test_report_escapes_configurable_and_translation_text() -> None:
     plt.close("all")
 
 
+def test_architecture_diagram_is_svg_text_and_shows_no_attention_path() -> None:
+    report = _report()
+    model = report.figures[0]
+    axis = model.figure.axes[0]
+    text = "\n".join(item.get_text() for item in axis.texts)
+
+    assert model.artifact_name == "encoder_decoder_architecture"
+    assert model.caption.startswith("Figure 1")
+    assert not axis.axison
+    assert not axis.get_title()
+    for content in (
+        "Source\nBPE tokens",
+        "Forward GRU",
+        "Backward GRU",
+        "Final states only",
+        "Linear\n+ tanh",
+        "GRU decoder",
+        "Russian BPE",
+        "teacher forcing",
+        "greedy: previous",
+        "Intermediate encoder outputs are discarded",
+        "No attention path to the decoder",
+    ):
+        assert content in text, content
+    assert len(axis.patches) >= 18
+    buffer = BytesIO()
+    model.figure.savefig(buffer, format="svg")
+    svg = buffer.getvalue()
+    assert b"<text" in svg
+    assert len(svg) <= 102_400
+    plt.close("all")
+
+
 def test_figures_have_captions_selected_marker_fonts_and_local_svg_text() -> None:
     previous_font_size = plt.rcParams["font.size"]
     previous_svg_fonttype = plt.rcParams["svg.fonttype"]
@@ -93,7 +128,7 @@ def test_figures_have_captions_selected_marker_fonts_and_local_svg_text() -> Non
     report = _report()
 
     assert plt.rcParams["font.size"] == previous_font_size
-    for figure_index, figure_model in enumerate(report.figures):
+    for figure_index, figure_model in enumerate(report.figures[1:], start=1):
         assert figure_model.caption
         for axis in figure_model.figure.axes:
             assert axis.get_title() == ""
@@ -106,7 +141,7 @@ def test_figures_have_captions_selected_marker_fonts_and_local_svg_text() -> Non
             assert any(line.get_linestyle() == "--" for line in axis.lines)
             for line in axis.lines:
                 assert line.get_linewidth() >= 2
-                if figure_index == 1:
+                if figure_index == 2:
                     assert len(line.get_xdata()) == 2
         for legend in figure_model.figure.legends:
             for text in legend.get_texts():
