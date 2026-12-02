@@ -361,7 +361,7 @@ def build_induction_example(
             InductionFrame(
                 query_position=query,
                 target_position=target_position,
-                previous_source_position=query - 1,
+                previous_source_position=induction_source - 1,
                 first_copy_current_position=1 + offset,
                 induction_source_position=induction_source,
                 current_token=int(tokens[0, query]),
@@ -385,7 +385,12 @@ def build_induction_example(
                     without_induction.logits[0, query, target_token]
                 ),
                 previous_attention=float(
-                    baseline.attentions[0][0, previous_head.head, query, query - 1]
+                    baseline.attentions[0][
+                        0,
+                        previous_head.head,
+                        induction_source,
+                        induction_source - 1,
+                    ]
                 ),
                 head_induction_attention=tuple(
                     float(baseline.attentions[1][0, head, query, induction_source])

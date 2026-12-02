@@ -83,10 +83,10 @@ def _circuit_section(example: InductionExample, ordinary_vocab_size: int) -> str
 <section class="induction-animation" id="circuit-animation">
 <h2>6. Animation 1 — Follow the induction circuit</h2>
 <p>Each frame predicts one token in the second copy. The blue cell is the
-query. The orange link shows the previous-token head in layer 1. The purple
-cell is the earlier occurrence of the current token. The green cell is the
-value after that occurrence: this is where the layer-2 induction heads attend.
-The target has a yellow outline.</p>
+query. The orange cell is the earlier occurrence of the current token and the
+source of the layer-1 previous-token edge. The green cell is the value after
+that occurrence: this is where the layer-2 induction heads attend. The target
+has a yellow outline.</p>
 {_controls("circuit", len(example.frames))}
 <div class="attention-token-stream" id="circuit-sequence">
 {_token_spans("circuit", example, first, ordinary_vocab_size)}
@@ -117,6 +117,7 @@ def _prediction_section(example: InductionExample, ordinary_vocab_size: int) -> 
     no_induction_probability = f"{first.without_induction_probability:.6f}"
     no_previous_probability = f"{first.without_previous_probability:.6f}"
     no_induction_logit = f"{first.without_induction_target_logit:.6f}"
+    head_count = len(first.head_target_logit_contributions)
     return f"""
 <section class="induction-animation" id="prediction-animation">
 <h2>7. Animation 2 — Measure the induction contribution to prediction</h2>
@@ -143,7 +144,7 @@ decrease it. Values come from the trained model, not from a schematic.</p>
 <p>Target logit: <strong id="prediction-target-logit">{first.target_logit:.6f}</strong>.
 Target logit without layer-2 heads:
 <strong id="prediction-no-induction-logit">{no_induction_logit}</strong>.
-The difference equals the sum of the four direct head contributions below.</p>
+The difference equals the sum of the {head_count} direct head contributions below.</p>
 <table><thead><tr><th>Layer-2 head</th>
 <th>Direct contribution to target logit</th></tr></thead>
 <tbody>{_head_rows(first, include_attention=False, prefix="prediction")}</tbody></table>
@@ -194,8 +195,6 @@ def _position_classes(frame: InductionFrame, position: int) -> list[str]:
         classes.append("current-query")
     if position == frame.previous_source_position:
         classes.append("previous-source")
-    if position == frame.first_copy_current_position:
-        classes.append("matching-token")
     if position == frame.induction_source_position:
         classes.append("induction-source")
     if position == frame.target_position:
@@ -234,10 +233,11 @@ def _probability_rows(
 
 def _previous_description(frame: InductionFrame) -> str:
     return (
-        f"Layer 1: query position {frame.query_position} attends to previous "
-        f"position {frame.previous_source_position} with weight "
-        f"{frame.previous_attention:.4f}. This writes previous-token information "
-        "into the query's residual stream."
+        f"Layer 1: induction source position {frame.induction_source_position} "
+        f"attends to previous position {frame.previous_source_position} with "
+        f"weight {frame.previous_attention:.4f}. This writes the earlier "
+        "occurrence of the current token into the induction source's residual "
+        "stream, where layer 2 can read it as prefix information."
     )
 
 
@@ -279,7 +279,6 @@ _ANIMATION_SCRIPT = r"""
 .attention-token.repeat-start { margin-left: 1rem; }
 .attention-token.current-query { background: #cfe5ff; border-color: #1769aa; }
 .attention-token.previous-source { background: #ffe2bd; border-color: #c76800; }
-.attention-token.matching-token { background: #eadcff; border-color: #7450a5; }
 .attention-token.induction-source { background: #d7f2dc; border-color: #2e7d3b; }
 .attention-token.target-token { border-color: #b58b16; box-shadow: 0 0 0 2px #ffdf66; }
 .induction-animation td, .induction-animation th { padding: 0.35rem 0.55rem; }
@@ -303,7 +302,6 @@ _ANIMATION_SCRIPT = r"""
     const classes = ["attention-token"];
     if (position === frame.query) classes.push("current-query");
     if (position === frame.previousSource) classes.push("previous-source");
-    if (position === frame.firstCurrent) classes.push("matching-token");
     if (position === frame.inductionSource) classes.push("induction-source");
     if (position === frame.targetPosition) classes.push("target-token");
     if (position === config.repeatStart) classes.push("repeat-start");
@@ -324,9 +322,11 @@ _ANIMATION_SCRIPT = r"""
     byId("circuit-target").textContent = tokenLabel(frame.targetToken);
     byId("circuit-prediction").textContent = tokenLabel(frame.prediction);
     byId("circuit-previous-link").textContent =
-      `Layer 1: query position ${frame.query} attends to previous position ` +
-      `${frame.previousSource} with weight ${Number(frame.previousAttention).toFixed(4)}. ` +
-      "This writes previous-token information into the query's residual stream.";
+      `Layer 1: induction source position ${frame.inductionSource} attends to ` +
+      `previous position ${frame.previousSource} with weight ` +
+      `${Number(frame.previousAttention).toFixed(4)}. This writes the earlier ` +
+      "occurrence of the current token into the induction source's residual " +
+      "stream, where layer 2 can read it as prefix information.";
     byId("circuit-induction-link").textContent =
       `Layer 2: the current token at position ${frame.query} also occurred at ` +
       `position ${frame.firstCurrent}. The token after that earlier occurrence is ` +

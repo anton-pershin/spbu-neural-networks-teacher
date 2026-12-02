@@ -17,6 +17,15 @@ FIGURE_STEMS = ("self_attention_training", "self_attention_attention_maps")
 def build_self_attention_report(result: SelfAttentionResult) -> ReportModel:
     """Create the complete educational report without writing artifacts."""
     settings = result.settings
+    distributed_caption = (
+        "Other layer-2 heads also carry induction behavior, so the mechanism is "
+        "distributed rather than isolated to one head."
+        if settings.model.n_heads > 1
+        else (
+            "This run has one layer-2 head, so the induction mechanism is "
+            "not distributed."
+        )
+    )
     animations = build_self_attention_animations(
         result.example,
         ordinary_vocab_size=settings.data.ordinary_vocab_size,
@@ -43,9 +52,8 @@ def build_self_attention_report(result: SelfAttentionResult) -> ReportModel:
                 "sequence. Rows are query positions and columns are key positions. "
                 "Dashed lines mark the repeat boundary. The strongest previous-token "
                 f"head is {result.previous_head.display_name}; the strongest "
-                f"induction head is {result.induction_head.display_name}. Other "
-                "layer-2 heads also carry induction behavior, so the mechanism is "
-                "distributed rather than isolated to one head."
+                f"induction head is {result.induction_head.display_name}. "
+                f"{distributed_caption}"
             ),
         ),
     )
@@ -146,6 +154,7 @@ def _attention_map_figure(result: SelfAttentionResult) -> Figure:
         }
     ):
         fig, axes = plt.subplots(2, example.attentions[1].shape[0], figsize=(18, 9))
+        axes = np.asarray(axes).reshape(2, example.attentions[1].shape[0])
         image = None
         for layer in range(2):
             for head in range(result.settings.model.n_heads):
@@ -181,6 +190,12 @@ def _report_html(result: SelfAttentionResult, animations: str) -> str:
     settings = result.settings
     final = result.final.metrics
     generalization = result.generalization.metrics
+    generalization_title = f"{settings.generalization.repeats}-copy generalization"
+    distributed_text = (
+        "The table includes every head because induction reading is distributed."
+        if settings.model.n_heads > 1
+        else "The table includes the only layer-2 head; induction is not distributed."
+    )
     return rf"""
 <section>
 <h1>{escape(settings.report.title)}</h1>
@@ -256,7 +271,7 @@ predeclared scores.</p>
 <strong>{result.previous_head.display_name}</strong>.
 The selected induction head is
 <strong>{result.induction_head.display_name}</strong>.
-The table includes every head because induction reading is distributed.</p>
+{distributed_text}</p>
 {_head_scores_table(result)}
 </section>
 <section>
@@ -268,12 +283,13 @@ corresponding positions in the first copy.</p>
 </section>
 {animations}
 <section>
-<h2>8. Generalization from two copies to four</h2>
+<h2>8. Generalization from two copies to {settings.generalization.repeats}</h2>
 <p>Training used two copies. The following fixed evaluation uses prefixes of
 {settings.generalization.prefix_length} random tokens repeated
 {settings.generalization.repeats} times without retraining. Generalization
 induction scores sum attention over all earlier canonical copies.</p>
-{_metrics_table("Four-copy generalization", generalization)}
+{_metrics_table(generalization_title, generalization)}
+{_generalization_head_scores_table(result)}
 </section>
 <section>
 <h2>9. Output-value copying</h2>
@@ -310,7 +326,8 @@ K-composition parameter expansion, which is outside this increment.</li>
 <h2>12. Reproducibility</h2>
 <p>Data and model construction use separate deterministic seed schedules. The
 fixed two-copy evaluation seed is {settings.evaluation.seed}; the fixed
-four-copy seed is {settings.generalization.seed}. Each training update uses a
+{settings.generalization.repeats}-copy seed is {settings.generalization.seed}.
+Each training update uses a
 fresh deterministic batch. No network resource, pretrained weight, or model
 checkpoint is required. The reduced test configuration uses the same components
 with fewer updates and smaller tensors.</p>
@@ -343,6 +360,20 @@ def _head_scores_table(result: SelfAttentionResult) -> str:
         )
     return f"""<table><thead><tr><th>Head</th><th>Previous score</th>
 <th>Induction score</th><th>OV diagonal mean</th><th>Diagonal minus off-diagonal</th></tr></thead>
+<tbody>{''.join(rows)}</tbody></table>"""
+
+
+def _generalization_head_scores_table(result: SelfAttentionResult) -> str:
+    rows = []
+    for head in sorted(result.generalization.attention.previous):
+        rows.append(
+            f"<tr><td>{head.display_name}</td>"
+            f"<td>{result.generalization.attention.previous[head]:.6f}</td>"
+            f"<td>{result.generalization.attention.induction[head]:.6f}</td></tr>"
+        )
+    return f"""<table>
+<caption>{result.settings.generalization.repeats}-copy head scores</caption>
+<thead><tr><th>Head</th><th>Previous score</th><th>Induction score</th></tr></thead>
 <tbody>{''.join(rows)}</tbody></table>"""
 
 

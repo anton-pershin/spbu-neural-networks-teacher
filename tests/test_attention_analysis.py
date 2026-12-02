@@ -14,6 +14,7 @@ from spbunn.attention.analysis import (
     evaluate_ablations,
     measure_attention_scores,
     measure_metrics,
+    next_token_loss,
     select_heads,
 )
 from spbunn.attention.data import make_two_copy_batch
@@ -109,6 +110,35 @@ def test_metrics_separate_first_and_repeat_targets() -> None:
     assert metrics.repeat_loss < metrics.first_loss
 
 
+def test_padded_targets_do_not_change_loss_or_metrics() -> None:
+    batch = make_two_copy_batch(
+        batch_size=1,
+        ordinary_vocab_size=4,
+        minimum_prefix_length=2,
+        maximum_prefix_length=4,
+        generator=torch.Generator().manual_seed(2),
+    )
+    tokens = torch.tensor([[4, 1, 2, 1, 2, 5, 5, 5, 5]])
+    absolute_target = torch.arange(1, 9)
+    batch = replace(
+        batch,
+        tokens=tokens,
+        prefix_lengths=torch.tensor([2]),
+        first_mask=(absolute_target <= 2).unsqueeze(0),
+        repeat_mask=((absolute_target > 2) & (absolute_target <= 4)).unsqueeze(0),
+    )
+    logits = torch.zeros(1, 9, 6)
+    padded_logits = logits.clone()
+    padded_logits[0, 4:, 0] = 1000
+    baseline = ModelOutput(logits=logits, attentions=[], head_outputs=[])
+    padded = ModelOutput(logits=padded_logits, attentions=[], head_outputs=[])
+
+    assert float(next_token_loss(batch, baseline)) == pytest.approx(
+        float(next_token_loss(batch, padded))
+    )
+    assert measure_metrics(batch, baseline) == measure_metrics(batch, padded)
+
+
 def test_head_selection_is_restricted_to_expected_layers() -> None:
     heads = [HeadId(layer, head) for layer in range(2) for head in range(2)]
     scores = AttentionScores(
@@ -169,11 +199,21 @@ def test_example_frames_align_sources_probabilities_and_head_contributions() -> 
     for offset, frame in enumerate(example.frames):
         assert frame.query_position == 4 + offset
         assert frame.target_position == 5 + offset
-        assert frame.previous_source_position == 3 + offset
+        assert frame.previous_source_position == 1 + offset
         assert frame.first_copy_current_position == 1 + offset
         assert frame.induction_source_position == 2 + offset
+        assert frame.previous_source_position == frame.induction_source_position - 1
         assert frame.current_token == example.tokens[frame.query_position]
         assert frame.target_token == example.tokens[frame.target_position]
+        assert frame.previous_attention == pytest.approx(
+            float(
+                example.attentions[0][
+                    example.previous_head.head,
+                    frame.induction_source_position,
+                    frame.previous_source_position,
+                ]
+            )
+        )
         assert len(frame.head_induction_attention) == 2
         assert len(frame.head_target_logit_contributions) == 2
         assert 0 <= frame.target_probability <= 1

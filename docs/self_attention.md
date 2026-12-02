@@ -91,7 +91,7 @@ The production configuration in `config/config_self_attention.yaml` uses:
 
 Update `s` uses data seed `1042 + s`. Data generators are local. Model construction runs in an isolated random-number context, so the pipeline restores the caller's global random state when it finishes.
 
-The isolated seed-42 investigation run took **43.2 seconds** with Python 3.12.13, PyTorch 2.15.0+cpu, and four CPU threads. Two additional investigation seeds took about 300 seconds each when executed concurrently under CPU contention. The later implementation production run took **87.26 seconds** and reproduced the seed-42 numerical results exactly. Runtime varies with machine load. These are local observations, not runtime guarantees.
+The isolated seed-42 investigation run took **43.2 seconds** with Python 3.12.13, PyTorch 2.15.0+cpu, and four CPU threads. Two additional investigation seeds took about 300 seconds each when executed concurrently under CPU contention. Two implementation production runs took **87.26 seconds** and **127.52 seconds** and reproduced the seed-42 numerical results exactly. Runtime varies with machine load. These are local observations, not runtime guarantees.
 
 ## Attention scores and head selection
 
@@ -138,12 +138,11 @@ The report contains two independent animations. Both work offline and provide **
 Each frame advances to the next valid query in the second copy. The token display uses:
 
 - **Blue:** current query.
-- **Orange:** previous-token source in layer 1.
-- **Purple:** earlier occurrence of the current token.
+- **Orange:** earlier occurrence of the current token and source of the layer-1 previous-token edge.
 - **Green:** value after that earlier occurrence; this is the induction source.
 - **Yellow outline:** next-token target.
 
-Text below the display gives the exact source positions. A table shows every layer-2 head's attention to the green source and its direct contribution to the target logit.
+Text below the display gives the exact source positions. For induction source `B` at position `s`, the layer-1 edge is `s -> s - 1`: the head writes preceding token `A` into `B`'s residual stream. The animation does not substitute the query-local previous-token edge. A table shows every layer-2 head's attention to the green source and its direct contribution to the target logit.
 
 ### Animation 2 — Measure the induction contribution to prediction
 

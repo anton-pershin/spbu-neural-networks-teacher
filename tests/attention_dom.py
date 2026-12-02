@@ -3,6 +3,8 @@
 import shutil
 import subprocess
 
+import pytest
+
 NODE_SCRIPT = r"""
 const assert = require("assert");
 const fs = require("fs");
@@ -54,34 +56,111 @@ const context = {
 };
 vm.runInNewContext(script, context);
 
+const byId = (id) => document.getElementById(id);
+const fixed = (value) => Number(value).toFixed(6);
+const tokenLabel = (token) => {
+  if (token === config.ordinaryVocabSize) return "BOS";
+  if (token === config.ordinaryVocabSize + 1) return "PAD";
+  return `t${token}`;
+};
+
 function advance() {
   [...timers.values()].forEach((callback) => callback());
 }
 
+function checkProbabilityTable(frame) {
+  const body = byId("prediction-probability-body");
+  assert.strictEqual(body.children.length, frame.probabilities.length);
+  frame.probabilities.forEach((view, index) => {
+    const actual = body.children[index].children.map((cell) => cell.textContent);
+    assert.deepStrictEqual(actual, [
+      tokenLabel(view.token),
+      fixed(view.baseline),
+      fixed(view.withoutInduction),
+      fixed(view.withoutPrevious)
+    ]);
+  });
+}
+
+function checkFrame(name, index) {
+  const frame = config.frames[index];
+  assert.strictEqual(
+    byId(`${name}-status`).textContent,
+    `Step ${index + 1} of ${config.frames.length}`
+  );
+  assert(
+    byId(`${name}-token-${frame.query}`).className.includes("current-query")
+  );
+  assert(
+    byId(`${name}-token-${frame.previousSource}`).className.includes(
+      "previous-source"
+    )
+  );
+  assert(
+    byId(`${name}-token-${frame.inductionSource}`).className.includes(
+      "induction-source"
+    )
+  );
+  config.headNames.forEach((unused, head) => {
+    assert.strictEqual(
+      byId(`${name}-head-${head}-contribution`).textContent,
+      fixed(frame.headContributions[head])
+    );
+    if (name === "circuit") {
+      assert.strictEqual(
+        byId(`circuit-head-${head}-attention`).textContent,
+        fixed(frame.inductionAttention[head])
+      );
+    }
+  });
+  if (name === "circuit") {
+    const description = byId("circuit-previous-link").textContent;
+    assert(description.includes(`induction source position ${frame.inductionSource}`));
+    assert(description.includes(`previous position ${frame.previousSource}`));
+  } else {
+    assert.strictEqual(
+      byId("prediction-normal-target").textContent,
+      fixed(frame.targetProbability)
+    );
+    assert.strictEqual(
+      byId("prediction-no-induction-target").textContent,
+      fixed(frame.withoutInductionProbability)
+    );
+    assert.strictEqual(
+      byId("prediction-no-previous-target").textContent,
+      fixed(frame.withoutPreviousProbability)
+    );
+    assert.strictEqual(
+      byId("prediction-target-logit").textContent,
+      fixed(frame.targetLogit)
+    );
+    assert.strictEqual(
+      byId("prediction-no-induction-logit").textContent,
+      fixed(frame.withoutInductionTargetLogit)
+    );
+    checkProbabilityTable(frame);
+  }
+}
+
 for (const name of ["circuit", "prediction"]) {
-  const byId = (id) => document.getElementById(id);
-  assert.strictEqual(byId(`${name}-status`).textContent, `Step 1 of ${config.frames.length}`);
   assert.strictEqual(byId(`${name}-prev`).disabled, true);
   assert.strictEqual(byId(`${name}-next`).disabled, false);
   assert.strictEqual(byId(`${name}-pause`).disabled, true);
   assert.strictEqual(byId(`${name}-play`).disabled, false);
-  assert(byId(`${name}-token-${config.frames[0].query}`).className.includes("current-query"));
-  assert(byId(`${name}-token-${config.frames[0].previousSource}`).className.includes("previous-source"));
-  assert(byId(`${name}-token-${config.frames[0].inductionSource}`).className.includes("induction-source"));
+  checkFrame(name, 0);
 
   byId(`${name}-next`).click();
-  assert.strictEqual(byId(`${name}-status`).textContent, `Step 2 of ${config.frames.length}`);
-  assert(byId(`${name}-token-${config.frames[1].query}`).className.includes("current-query"));
+  checkFrame(name, 1);
   assert.strictEqual(byId(`${name}-prev`).disabled, false);
   byId(`${name}-prev`).click();
-  assert.strictEqual(byId(`${name}-status`).textContent, `Step 1 of ${config.frames.length}`);
+  checkFrame(name, 0);
 
   byId(`${name}-play`).click();
   assert.strictEqual(timers.size, 1);
   assert.strictEqual(byId(`${name}-play`).disabled, true);
   assert.strictEqual(byId(`${name}-pause`).disabled, false);
   advance();
-  assert.strictEqual(byId(`${name}-status`).textContent, `Step 2 of ${config.frames.length}`);
+  checkFrame(name, 1);
   byId(`${name}-pause`).click();
   assert.strictEqual(timers.size, 0);
   assert.strictEqual(byId(`${name}-pause`).disabled, true);
@@ -89,21 +168,15 @@ for (const name of ["circuit", "prediction"]) {
   for (let index = 1; index < config.frames.length; index += 1) {
     byId(`${name}-next`).click();
   }
-  assert.strictEqual(byId(`${name}-status`).textContent, `Step ${config.frames.length} of ${config.frames.length}`);
+  checkFrame(name, config.frames.length - 1);
   assert.strictEqual(byId(`${name}-next`).disabled, true);
   byId(`${name}-play`).click();
-  assert.strictEqual(byId(`${name}-status`).textContent, `Step 1 of ${config.frames.length}`);
+  checkFrame(name, 0);
   advance();
-  assert.strictEqual(byId(`${name}-status`).textContent, `Step 2 of ${config.frames.length}`);
+  checkFrame(name, 1);
   byId(`${name}-pause`).click();
   assert.strictEqual(timers.size, 0);
 }
-for (let head = 0; head < config.headNames.length; head += 1) {
-  assert.notStrictEqual(document.getElementById(`circuit-head-${head}-attention`).textContent, "");
-  assert.notStrictEqual(document.getElementById(`circuit-head-${head}-contribution`).textContent, "");
-  assert.notStrictEqual(document.getElementById(`prediction-head-${head}-contribution`).textContent, "");
-}
-assert(document.getElementById("prediction-probability-body").children.length > 0);
 console.log("DOM animation checks passed");
 """
 
@@ -111,7 +184,7 @@ console.log("DOM animation checks passed");
 def run_animation_dom_checks(html: str) -> None:
     """Execute both animation scripts with mocked DOM and timer implementations."""
     if shutil.which("node") is None:
-        return
+        pytest.skip("Node.js is required for animation DOM checks")
     completed = subprocess.run(
         ["node", "-e", NODE_SCRIPT],
         input=html,

@@ -7,9 +7,16 @@ from typing import cast
 
 import matplotlib.pyplot as plt
 
+from spbunn.attention.pipeline import (
+    evaluate_self_attention,
+    produce_self_attention_input,
+)
 from spbunn.reporting.self_attention import FIGURE_STEMS, build_self_attention_report
 from tests.attention_dom import run_animation_dom_checks
-from tests.attention_helpers import reduced_self_attention_result
+from tests.attention_helpers import (
+    compose_self_attention_config,
+    reduced_self_attention_result,
+)
 
 
 def test_report_contains_equations_results_animations_and_limits() -> None:
@@ -29,7 +36,7 @@ def test_report_contains_equations_results_animations_and_limits() -> None:
             "induction score",
             "Output-value copying",
             "Full head-output ablations",
-            "Four-copy generalization",
+            "4-copy generalization",
             "not an exact reproduction",
             "does not demonstrate",
             "K-composition",
@@ -39,6 +46,10 @@ def test_report_contains_equations_results_animations_and_limits() -> None:
             "Previous-token head ablated",
         ):
             assert content in normalized_html, content
+        assert "4-copy head scores" in html
+        for head_id in result.copying:
+            assert f"{result.generalization.attention.previous[head_id]:.6f}" in html
+            assert f"{result.generalization.attention.induction[head_id]:.6f}" in html
         assert "echo head" not in html.lower()
         for name in ("circuit", "prediction"):
             for control in ("play", "pause", "prev", "next"):
@@ -112,6 +123,30 @@ def test_figures_use_readable_local_fonts_and_labels() -> None:
             assert float(axis.yaxis.label.get_fontsize()) == 14
             for tick in axis.get_xticklabels() + axis.get_yticklabels():
                 assert float(tick.get_fontsize()) == 12
+    finally:
+        for figure in report.figures:
+            plt.close(figure.figure)
+
+
+def test_single_head_and_three_copy_configuration_builds_complete_report() -> None:
+    settings = produce_self_attention_input(
+        compose_self_attention_config(
+            overrides=["model.n_heads=1", "generalization.repeats=3"]
+        )
+    )
+    result = evaluate_self_attention(settings)
+
+    report = build_self_attention_report(result)
+    try:
+        html = report.html_content
+        assert "two copies to 3" in html
+        assert "3-copy head scores" in html
+        assert "sum of the 1 direct head contributions" in html
+        assert "induction is not distributed" in html
+        map_axes = [axis for axis in report.figures[1].figure.axes if axis.get_title()]
+        assert len(map_axes) == 2
+        assert len(result.example.frames[0].head_target_logit_contributions) == 1
+        run_animation_dom_checks(html)
     finally:
         for figure in report.figures:
             plt.close(figure.figure)
