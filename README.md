@@ -177,7 +177,7 @@ OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 python -m spbunn.scripts.encoder_decoder
 
 The pipeline trains a bidirectional-GRU encoder-decoder without attention on 40,000 short sentence pairs from a packaged, attributed ManyThings/Tatoeba corpus. It uses fixed base alphabets and 1,000 training-only BPE merges per language. The decoder receives only a bridge from the final encoder states. Dropout, full teacher forcing, greedy validation, and best-validation-exact checkpoint selection are visible in the report.
 
-The default run writes `encoder_decoder.html` and two figures, `encoder_decoder_training` and `encoder_decoder_gradients`, into `result_dir`. The report includes every-epoch loss and exact-match histories, intermediate translations, final train/validation/test measurements, per-record attribution, and correct and failed examples. The complete investigated run takes approximately 47 minutes on four CPU threads; runtime varies by machine. Runs need no network access.
+The default run writes `encoder_decoder.html` and two figures, `encoder_decoder_training` and `encoder_decoder_gradients`, into `result_dir`. The report includes every-epoch loss and exact-match histories, intermediate translations, final train/validation/test measurements, per-record attribution, and correct and failed examples. The direct production run took approximately 60 minutes on four CPU threads; runtime varies by machine. Runs need no network access.
 
 Use `config/config_test_encoder_decoder.yaml` for the small offline test configuration. See [docs/encoder_decoder.md](docs/encoder_decoder.md) for corpus provenance, model equations, configuration, artifact names, runtime, and tests.
 

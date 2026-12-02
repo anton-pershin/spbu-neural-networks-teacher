@@ -29,7 +29,7 @@ OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 python -m spbunn.scripts.encoder_decoder \
   hydra.run.dir=/tmp/spbunn-encoder-decoder
 ```
 
-The production configuration is `config/config_encoder_decoder.yaml`. Runs use the CPU and need no network access. The investigated preprocessing and 40-epoch budget is approximately 47 minutes on four CPU threads. Runtime varies by machine, load, PyTorch version, and BLAS implementation. Exact trained values are not portable acceptance targets.
+The production configuration is `config/config_encoder_decoder.yaml`. Runs use the CPU and need no network access. The initial investigation estimated approximately 47 minutes on four CPU threads. The direct implementation run took approximately 60 minutes: 8.88 minutes of preprocessing and 51.25 minutes of recorded epoch time, plus initial and final evaluation. Runtime varies by machine, load, PyTorch version, and BLAS implementation. Exact trained values are not portable acceptance targets.
 
 ## Corpus and attribution
 
@@ -91,7 +91,15 @@ Validation evaluates every row after every epoch. It reports teacher-forced loss
 
 The selected state has the highest validation exact match. Ties use lower validation loss and then earlier epoch. Only the current model and one best state dictionary are retained. After selection, the pipeline evaluates all validation and test rows and the first 1,000 training rows. Test data does not select the model or checkpoint.
 
-The investigation selected epoch 36 and measured 17.9% validation and 18.2% test exact match in a restored-segment prototype. The direct production implementation run can select a different epoch and produce different values because its dropout stream is independent. These are observations, not acceptance thresholds.
+The restored-segment investigation selected epoch 36 and measured 17.9% validation and 18.2% test exact match. The direct implementation run on revision `cd68d84` selected epoch 37. Its best checkpoint produced:
+
+| Evaluation set | Teacher-forced BPE loss | Greedy exact match |
+|---|---:|---:|
+| First 1,000 training pairs | 0.496723 | 48.90% |
+| All 1,000 validation pairs | 1.575557 | 18.10% |
+| All 1,000 test pairs | 1.599417 | 19.00% |
+
+The lowest validation loss occurred at epoch 32, which illustrates why exact-match selection can choose a different state. The selected model translated four of six fixed held-out examples exactly and retained the other two failures. It also produced exact shortest-input translations including `It's warm.` → `тепло.`, `Unbelievable!` → `невероятно!`, and `See you.` → `увидимся.` These are observations, not acceptance thresholds.
 
 ## Checkpoints and report artifacts
 

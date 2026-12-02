@@ -16,7 +16,7 @@ Provide an executable English-to-Russian encoder-decoder training demonstration 
 
 ### Current state
 
-M1 supplies shared reporting. M5 supplies deterministic character-initialized BPE. M7 supplies recurrent-model and deterministic-training conventions. Earlier prototypes established that whole-word tokenization and a small corpus gave poor translations, while BPE, more short-pair data, a larger final-state-only model, and dropout gave useful no-attention quality. The approved production increment is specified; its direct implementation run remains to be completed.
+M1 supplies shared reporting. M5 supplies deterministic character-initialized BPE. M7 supplies recurrent-model and deterministic-training conventions. Earlier prototypes established that whole-word tokenization and a small corpus gave poor translations, while BPE, more short-pair data, a larger final-state-only model, and dropout gave useful no-attention quality. The M8 implementation and direct production run are complete on revision `cd68d84`. Human educational review remains.
 
 ### Contexts
 
@@ -25,7 +25,7 @@ M1 supplies shared reporting. M5 supplies deterministic character-initialized BP
 | C1 | Whole-word GRU without attention | 12,000 varied-length pairs; hidden 128; 20 epochs | Python 3.12.13; PyTorch 2.15.0+cpu; four CPU threads | No encoder-decoder example |
 | C2 | BPE plus additive attention | Same pairs, then 20,000 and 40,000 short pairs; hidden 128 | Same runtime | C1 |
 | C3 | Final-state-only BPE encoder-decoder | 40,000 short pairs; hidden 128 or 256; optional dropout 0.2 | Same runtime; restored model/optimizer segments for the 40-epoch dropout probe | C2 without attention |
-| C4 | Repository implementation on this branch | Spec-defined unit, reduced-pipeline, report, static, package, and direct production checks | Project Python 3.12 environment; four CPU threads | C3 |
+| C4 | Repository implementation on revision `cd68d84` | Spec-defined unit, reduced-pipeline, report, static, package, and direct production checks | Project Python 3.12 environment; PyTorch 2.15.0+cpu; four CPU threads | C3 |
 
 ### Current understanding
 
@@ -37,11 +37,12 @@ M1 supplies shared reporting. M5 supplies deterministic character-initialized BP
 - The best no-attention probe used hidden 256 and dropout 0.2. Epoch 36 gave 17.9% validation and 18.2% test exact match. Four of six fixed held-out examples were exact. It retained failures and the short-sentence scope limit.
 - Validation exact match and validation loss did not select the same late checkpoint. Exact-match selection is more direct for the required translation behavior; test data did not participate in selection.
 - Fixed base alphabets are necessary. A training-derived alphabet failed on a held-out digit. Fixed alphabets avoid that failure without learning merge frequencies from held-out text.
+- The direct production implementation selected epoch 37 and reached 18.10% validation and 19.00% test exact match. Four of six fixed held-out examples were exact. Preprocessing took 8.88 minutes and recorded epoch time took 51.25 minutes.
 
 #### Tentative or unresolved
 
-- The 40-epoch dropout probe ran in restored segments 1–20, 21–30, and 31–40, with the dropout random stream reinitialized at each segment start. The direct production run can differ in exact values and selected epoch.
-- Human educational and offline-browser review of the production report remains necessary.
+- The 40-epoch dropout probe ran in restored segments 1–20, 21–30, and 31–40, with the dropout random stream reinitialized at each segment start. The direct production run used a different dropout stream and selected epoch 37 instead of the prototype's epoch 36. Other runtimes can produce different exact values.
+- Human educational review of the production report remains necessary. Offline Firefox rendering was checked by the implementer.
 - Exact match against one reference is strict and does not measure every acceptable translation. Human review must assess visible outputs as well as the metric.
 
 ### Experiments and decisions
@@ -56,11 +57,12 @@ M1 supplies shared reporting. M5 supplies deterministic character-initialized BP
 | E6 | Which no-attention checkpoint and budget are best? | C3 | Epoch 36 gave 17.9%/18.2% validation/test exact match. Best validation loss occurred at epoch 39, with 15.7%/18.1%. Exact match was measured every epoch. Same no-attention evidence | Train 40 epochs and select by highest validation exact match, with deterministic tie-breaking. Do not require epoch 36 in the direct implementation run. |
 | E7 | How should held-out characters be handled? | C2 and C3 | A held-out English digit was absent from the training-derived initial BPE alphabet and caused an encoding error. | Supply fixed English and Russian base alphabets; learn merge rules only from training data. |
 | E8 | Which result is compatible with the lectures? | C3 | The final no-attention candidate is within 0.9 percentage points of the attention candidate on validation and test exact match. The maintainer wrote "It is all good for me!" and applied `approved`. [Approval discussion](https://github.com/anton-pershin/spbu-neural-networks-teacher/issues/20#issuecomment-7333985746) | Implement the no-attention M8 pipeline without attention or later-course decoding methods. |
+| E9 | Does the direct repository implementation preserve and improve the result? | C4 | All 403 tests passed. Formatting, import ordering, Pylint, and mypy passed for 100 source files. Wheel and source distributions contained the corpus and notices; direct wheel import loaded all 42,000 rows. Production selected epoch 37 and reached 18.10% validation and 19.00% test exact match. It generated `encoder_decoder.html` and SVG figures of 35,192 and 20,763 bytes. Offline Firefox rendered the equations and both figures. Run directory: `outputs/encoder-decoder-production`. [Production documentation](../../docs/encoder_decoder.md) records the metrics. | The implementation satisfies automated spec checks. Keep the investigation active for human educational review; do not make the observed epoch or quality values acceptance thresholds. |
 
 ### Next candidates
 
-- [ ] Implement the spec and complete reduced automated checks.
-- [ ] Run the direct production experiment and inspect its report.
+- [x] Implement the spec and complete reduced automated checks.
+- [x] Run the direct production experiment and inspect its report.
 - [ ] Obtain human educational approval with external network access blocked.
 - [ ] Integrate the approved report into GetSomeMath separately if requested.
 
