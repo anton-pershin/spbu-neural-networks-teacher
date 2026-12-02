@@ -2,6 +2,7 @@
 set -euo pipefail
 
 checked_paths=(
+  spbunn/attention
   spbunn/convolution.py
   spbunn/data/__init__.py
   spbunn/mlp/architecture.py
@@ -23,6 +24,7 @@ checked_paths=(
   spbunn/scripts/mlp_width_experiment.py
   spbunn/scripts/ngram.py
   spbunn/scripts/schedulers.py
+  spbunn/scripts/self_attention.py
   spbunn/scripts/simple_convolution.py
   spbunn/scripts/simple_loss_optimization.py
   spbunn/sequence

@@ -57,11 +57,12 @@ The repository has no transformer or self-attention pipeline. M1 supplies the sh
 | E5 | Does two-copy training generalize to four copies? | C2 | All seeds retained 89.16–92.94% repeat accuracy and strong induction scores. The first temporary generalization calculation exposed a batch-mask broadcasting error; the corrected mask produced bounded, consistent metrics. | Include four-copy evaluation and regression tests for batch-mask semantics. Keep the corrected evaluation source with the investigation evidence. |
 | E6 | Did an echo head emerge? | C2 | Best echo scores stayed at most 0.1002 for two copies and 0.0961 for four copies. [Maintainer decision](https://github.com/anton-pershin/spbu-neural-networks-teacher/issues/21#issuecomment-7333944641) | Record the negative result and exclude echo-head training and analysis from the implementation. |
 | E7 | How should the final report show the induction contribution? | C3 | The maintainer approved the trained result and requested animations that make the induction-head contribution to overall prediction obvious. | Add a circuit-path animation and an independent prediction-contribution animation with normal, all-induction-ablated, and previous-head-ablated views. Require offline DOM and human checks. |
+| E8 | Does the repository implementation preserve the investigated behavior and expose it clearly? | C3 | The production run reproduced seed-42 repeat loss 0.438848, repeat accuracy 92.38%, and four-copy accuracy 89.16%. The selected heads are L1 H4 and L2 H1. The run took 87.26 seconds. Both figures show the expected patterns. DOM checks passed for both animations in the final MathJax-enabled report. The complete suite passed 388 tests, focused and full mypy checks passed, and the package built. [Numerical components](../../spbunn/attention), [report and animation components](../../spbunn/reporting/self_attention.py), and [animation checks](../../tests/attention_dom.py) contain the repeatable evidence. | Keep the implementation and production observations. Retain runtime as a local observation. Continue to human educational review of the published report and both animations. |
 
 ### Next candidates
 
-- [ ] Implement and verify the specification in context C3.
-- [ ] Run the production pipeline and inspect numerical behavior against context C2.
+- [x] Implement and verify the specification in context C3.
+- [x] Run the production pipeline and inspect numerical behavior against context C2.
 - [ ] Obtain human educational approval of the rendered report and both animations, including offline operation.
 - [ ] Integrate the approved report into GetSomeMath separately if the maintainer wants it.
 
