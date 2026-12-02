@@ -33,6 +33,30 @@
 | End-of-word marker | The special token `</w>` appended to each word to preserve word boundaries during training and tokenization. |
 | Training corpus | The configured ordered words and positive frequencies used to learn BPE merge rules. |
 
+### Attention
+
+| Term | Definition |
+|------|------------|
+| Token embedding | A learned vector representation of a token ID supplied to a neural sequence model. |
+| Self-attention | An attention operation whose queries, keys, and values come from the same sequence. |
+| Scaled dot-product self-attention | Self-attention whose logits are query-key dot products divided by the square root of the key dimension and normalized with softmax. |
+| Query | A vector computed from one token position and compared with keys to determine where that position attends. |
+| Key | A vector computed from one token position and compared with a query to determine an attention logit. |
+| Value | A vector computed from one token position and included in the weighted sum that forms an attention output. |
+| Attention weight | A nonnegative softmax-normalized scalar assigned to one query-key pair; weights for one query sum to one over available keys. |
+| Attention head | The computation that produces output embeddings from queries, keys, values, and their attention weights. |
+| Multi-head attention | Parallel attention heads whose outputs are combined by an output projection. |
+| Causal mask | A rule that prevents a query position from attending to later key positions. |
+| Attention-only transformer | A transformer composed of embedding, residual attention, and unembedding components without MLP blocks. |
+| Previous-token head | An attention head that attends from each position to the immediately preceding position and writes previous-token information into the residual stream. |
+| Induction head | An attention head that exhibits prefix matching and copying on repeated random sequences, thereby promoting `[A][B] ... [A] -> [B]`. |
+| Prefix matching | Attention to a token that followed an earlier occurrence of the current token or recent tokens. |
+| Copying | A head behavior whose output increases the logit of the token it attends to. |
+| OV circuit | The direct linear token path through a head's value and output projections and the model unembedding; its diagonal measures copying in the self-attention pipeline. |
+| Head ablation | Deliberate removal of a head's output. This pipeline zeros the output before the output projection and does not preserve downstream attention patterns. |
+| Previous-token score | The mean attention from each measured query position to its immediately preceding key position. |
+| Induction score | The mean attention from a repeated-sequence query to the token after the corresponding earlier copy. Four-copy evaluation sums this attention over all earlier canonical copies. |
+
 ### Recurrent networks
 
 | Term | Definition |
