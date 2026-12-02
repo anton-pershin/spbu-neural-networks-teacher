@@ -29,7 +29,7 @@ OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 python -m spbunn.scripts.encoder_decoder \
   hydra.run.dir=/tmp/spbunn-encoder-decoder
 ```
 
-The production configuration is `config/config_encoder_decoder.yaml`. Runs use the CPU and need no network access. The initial investigation estimated approximately 47 minutes on four CPU threads. The direct implementation run took approximately 60 minutes: 8.88 minutes of preprocessing and 51.25 minutes of recorded epoch time, plus initial and final evaluation. Runtime varies by machine, load, PyTorch version, and BLAS implementation. Exact trained values are not portable acceptance targets.
+The production configuration is `config/config_encoder_decoder.yaml`. Runs use the CPU and need no network access. The initial investigation estimated approximately 47 minutes on four CPU threads. The latest direct implementation run with the architecture report revision took approximately 43 minutes: 3.17 minutes of preprocessing and 39.82 minutes of recorded epoch time, plus initial and final evaluation. Runtime varies by machine, load, PyTorch version, and BLAS implementation. Exact trained values are not portable acceptance targets.
 
 ## Corpus and attribution
 
@@ -91,7 +91,7 @@ Validation evaluates every row after every epoch. It reports teacher-forced loss
 
 The selected state has the highest validation exact match. Ties use lower validation loss and then earlier epoch. Only the current model and one best state dictionary are retained. After selection, the pipeline evaluates all validation and test rows and the first 1,000 training rows. Test data does not select the model or checkpoint.
 
-The restored-segment investigation selected epoch 36 and measured 17.9% validation and 18.2% test exact match. The direct implementation run on revision `cd68d84` selected epoch 37. Its best checkpoint produced:
+The restored-segment investigation selected epoch 36 and measured 17.9% validation and 18.2% test exact match. The direct implementation run with the architecture report revision `f615a8c` selected epoch 37. Its best checkpoint produced:
 
 | Evaluation set | Teacher-forced BPE loss | Greedy exact match |
 |---|---:|---:|
