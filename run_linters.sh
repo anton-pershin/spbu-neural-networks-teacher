@@ -5,6 +5,7 @@ checked_paths=(
   spbunn/attention
   spbunn/convolution.py
   spbunn/data/__init__.py
+  spbunn/encoder_decoder
   spbunn/mlp/architecture.py
   spbunn/mlp/propagation.py
   spbunn/ngram
@@ -16,6 +17,7 @@ checked_paths=(
   spbunn/rnn
   spbunn/scripts/balduzzi_analysis.py
   spbunn/scripts/bptt_instability.py
+  spbunn/scripts/encoder_decoder.py
   spbunn/scripts/gradient_flow_audit.py
   spbunn/scripts/bpe.py
   spbunn/scripts/hidden_norms_propagation.py

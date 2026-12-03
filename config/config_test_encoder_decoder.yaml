@@ -1,0 +1,22 @@
+defaults:
+  - config_encoder_decoder
+  - _self_
+
+corpus:
+  training_pairs: 64
+  validation_pairs: 16
+  test_pairs: 16
+  bpe_merges: 20
+model:
+  embedding_size: 8
+  hidden_size: 8
+training:
+  epochs: 2
+  batch_size: 8
+  evaluation_batch_size: 8
+  training_probe_pairs: 16
+  torch_threads: 1
+  checkpoint_epochs: [0, 1, 2]
+report:
+  title: Test encoder-decoder training
+  artifact_name: test_encoder_decoder.html

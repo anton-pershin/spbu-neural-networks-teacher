@@ -2,7 +2,7 @@
 
 Executable teaching materials for the Neural Networks course at SpbU. The repository uses Hydra for configuration and shared report components for HTML, SVG, and PNG outputs.
 
-> **Milestone status:** M1 provides the project and reporting foundation. M2 provides the schedulers, loss-landscape, and simple loss-optimization pipelines. M3 provides the MLP width, MLP depth, hidden-propagation, and Balduzzi HTML-reporting pipelines. M4 provides the simple convolution HTML-reporting pipeline. M5 provides the two-part BPE pipeline. M6 provides the offline n-gram language-model pipeline. M7 provides the vanilla-RNN BPTT instability audit and the matched RNN/LSTM gradient-flow training audit. M9 provides the trained two-layer self-attention induction demonstration.
+> **Milestone status:** M1 provides the project and reporting foundation. M2 provides the schedulers, loss-landscape, and simple loss-optimization pipelines. M3 provides the MLP width, MLP depth, hidden-propagation, and Balduzzi HTML-reporting pipelines. M4 provides the simple convolution HTML-reporting pipeline. M5 provides the two-part BPE pipeline. M6 provides the offline n-gram language-model pipeline. M7 provides the vanilla-RNN BPTT instability audit and the matched RNN/LSTM gradient-flow training audit. M8 provides the no-attention English-to-Russian encoder-decoder training pipeline. M9 provides the trained two-layer self-attention induction demonstration.
 
 ## Repository structure
 
@@ -14,7 +14,8 @@ data/                      Bundled public-domain BPE corpus and source notices
 docs/                      Component and usage documentation
 spbunn/                    Python package
   attention/               Repeated-token data, two-layer attention, and circuit analysis
-  data/                    Hash-checked offline corpus and provenance
+  data/                    Hash-checked offline corpora and provenance
+  encoder_decoder/         Parallel data, BPE, final-state-only model, and training
   ngram/                   N-gram corpus, count models, evaluation, and sampling
   optimization/            Numerical filters and shared plotting helpers
   mlp/                     MLP models, architecture experiments, and propagation filters
@@ -167,6 +168,20 @@ The default run writes `gradient_flow_audit.html` and five detailed-caption figu
 
 Use `config/config_test_gradient_flow_audit.yaml` for the small test configuration. See [docs/gradient_flow_audit.md](docs/gradient_flow_audit.md) for execution, formulas, production observations, artifacts, and tests. The approved standalone visual investigation is retained at `.internal/investigations/gradient-flow-audit/index.html`.
 
+## Encoder-decoder machine-translation pipeline
+
+Run the M8 English-to-Russian training demonstration from a source checkout:
+
+```bash
+OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 python -m spbunn.scripts.encoder_decoder
+```
+
+The pipeline trains a bidirectional-GRU encoder-decoder without attention on 40,000 short sentence pairs from a packaged, attributed ManyThings/Tatoeba corpus. It uses fixed base alphabets and 1,000 training-only BPE merges per language. The decoder receives only a bridge from the final encoder states. Dropout, full teacher forcing, greedy validation, and best-validation-exact checkpoint selection are visible in the report.
+
+The default run writes `encoder_decoder.html` and three figures, `encoder_decoder_architecture`, `encoder_decoder_training`, and `encoder_decoder_gradients`, into `result_dir`. The architecture SVG shows the bidirectional encoder, final-state bridge, decoder input modes, and discarded intermediate outputs. The report includes every-epoch loss and exact-match histories, intermediate translations, final train/validation/test measurements, per-record attribution, and correct and failed examples. The latest direct production run took approximately 43 minutes on four CPU threads; runtime varies by machine. Runs need no network access.
+
+Use `config/config_test_encoder_decoder.yaml` for the small offline test configuration. See [docs/encoder_decoder.md](docs/encoder_decoder.md) for corpus provenance, model equations, configuration, artifact names, runtime, and tests.
+
 ## Self-attention pipeline
 
 Run the M9 two-layer attention-only demonstration from a source checkout:
@@ -220,6 +235,6 @@ python -m pytest
 python -m build
 ```
 
-The checks cover the M1 foundation, M2 optimization pipelines, M3 architecture and propagation pipelines, the M4 convolution pipeline, the M5 BPE pipeline, the M6 n-gram pipeline, both M7 recurrent audits, and the M9 self-attention demonstration. They intentionally do not reformat or lint unrelated legacy numerical modules. The tests include exact checks below, at, and above the 102,400-byte SVG threshold, embedded MathJax support, numerical behavior, deterministic BPE traces, held-out tokenization, corpus integrity, probability distributions, deterministic generation, independent recurrent-adjoint checks, self-attention circuit measurements, offline animation controls, and end-to-end pipeline output.
+The checks cover the M1 foundation, M2 optimization pipelines, M3 architecture and propagation pipelines, the M4 convolution pipeline, the M5 BPE pipeline, the M6 n-gram pipeline, both M7 recurrent audits, the M8 encoder-decoder pipeline, and the M9 self-attention demonstration. They intentionally do not reformat or lint unrelated legacy numerical modules. The tests include exact checks below, at, and above the 102,400-byte SVG threshold, embedded MathJax support, numerical behavior, deterministic BPE traces, held-out tokenization, corpus integrity, probability distributions, deterministic generation, independent recurrent-adjoint checks, no-attention encoder-decoder training, self-attention circuit measurements, offline animation controls, and end-to-end pipeline output.
 
 The GitHub Actions **CI/CD** workflow runs these checks on pushes to `main` and on pull requests. It builds the source and wheel distributions and uploads them as the `python-distributions` workflow artifact.

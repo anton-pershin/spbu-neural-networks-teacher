@@ -32,6 +32,15 @@
 | Merge rule | An ordered adjacent token pair, its replacement token, and its learning rank. |
 | End-of-word marker | The special token `</w>` appended to each word to preserve word boundaries during training and tokenization. |
 | Training corpus | The configured ordered words and positive frequencies used to learn BPE merge rules. |
+| Parallel corpus | An ordered collection of attributed sentence pairs in a source language and a target language, divided into training, validation, and test splits. |
+| Machine translation | Automatic translation of text from a source language into a target language. |
+| Encoder-decoder | A sequence model in which an encoder converts a source sequence into a representation used by a decoder to generate a target sequence. The M8 pipeline uses only the final encoder states. |
+| Bidirectional GRU | Two gated recurrent units that read one sequence in opposite directions. A gated recurrent unit uses reset and update gates to control hidden-state changes. The M8 bridge joins only the final states from both directions. |
+| Teacher forcing | A training procedure in which the decoder receives the reference target token at each step instead of its own previous prediction. |
+| Greedy decoding | A free-running generation procedure that selects the highest-scoring permitted token at each step and feeds it to the next decoder step. |
+| Training checkpoint | A model state and associated measurements at a configured epoch. M8 selects the state with the highest validation exact match, with validation loss and epoch as tie-breakers. |
+| Translation exact match | The fraction of generated translations whose case-normalized word and punctuation tokens exactly equal the single reference in content, order, and count. |
+| Dropout | A regularization operation that randomly zeroes activations during training and is disabled during evaluation. |
 
 ### Attention
 
