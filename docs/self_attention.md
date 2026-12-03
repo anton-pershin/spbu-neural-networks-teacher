@@ -17,10 +17,12 @@ OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 python -m spbunn.scripts.self_attention
 The command needs no network resource, external dataset, pretrained model, or model checkpoint. It writes these artifacts into the Hydra-configured `result_dir`:
 
 - `self_attention.html`
-- `self_attention_training.svg` or `.png`
+- `self_attention_accuracy.svg`
+- `self_attention_previous.svg`
+- `self_attention_induction.svg`
 - `self_attention_attention_maps.svg` or `.png`
 
-The shared report writer selects SVG when its serialized size is at most 102,400 bytes and PNG otherwise. The HTML embeds MathJax, all animation code, and all required styling. It has no external script or asset dependency.
+The shared report writer selects SVG when its serialized size is at most 102,400 bytes and PNG otherwise. The three figure-1 production plots are designed to remain SVG below that threshold. The HTML embeds MathJax, all animation code, and all required styling. It has no external script or asset dependency.
 
 For a fast smoke run:
 
@@ -105,7 +107,7 @@ The pipeline selects the strongest previous-token head only from layer 1 and the
 
 The generalization batch uses prefixes of eight random tokens repeated four times. Training uses only two copies, and the model is not retrained for this evaluation.
 
-For multi-copy induction measurements, the score sums attention over all earlier canonical copies. The report includes loss, accuracy, and head scores. This is a synthetic repeated-token check, not evidence of natural-language or fuzzy induction.
+For multi-copy induction measurements, the score sums attention over all earlier canonical copies. The computed loss, accuracy, and head scores remain available in the numerical result as investigation evidence. Following maintainer review, the final HTML report omits the standalone generalization section. This is a synthetic repeated-token check, not evidence of natural-language or fuzzy induction.
 
 ## Output-value copying
 
@@ -144,6 +146,8 @@ Each frame advances to the next valid query in the second copy. The token displa
 
 Text below the display gives the exact source positions. For induction source `B` at position `s`, the layer-1 edge is `s -> s - 1`: the head writes preceding token `A` into `B`'s residual stream. The animation does not substitute the query-local previous-token edge. A table shows every layer-2 head's attention to the green source and its direct contribution to the target logit.
 
+Section 6 also defines this contribution mathematically. For query `t`, target `y`, and head `h`, the pre-projection head output is `o[t,h] = sum_j a[t,j,h] v[j,h]`. If `O_h` is the head's output-projection slice and `u_y` is the target's unembedding row, the direct contribution is `c[t,h](y) = u_y^T O_h o[t,h]`. Expanding `o` shows how attention weights and values determine the contribution. The ordinary target logit equals the all-layer-2-ablated logit plus `sum_h c[t,h](y)`.
+
 ### Animation 2 — Measure the induction contribution to prediction
 
 This animation uses the same query positions. It compares:
@@ -156,16 +160,17 @@ Each frame shows predicted tokens, target probabilities, target logits, and ever
 
 The ordinary target logit minus the all-layer-2-ablated target logit equals the sum of the four direct layer-2 contributions. Tests verify this additive relation numerically.
 
+The section ends with a measured conclusion. It reports correct-target counts and mean target probabilities for the animated frames, plus full-batch repeat loss and accuracy before and after all-layer-2 ablation. In the production model, the conclusion states that the learned induction heads make a substantial causal contribution and limits that conclusion to the investigated task. Other configurations use wording that follows the measured direction rather than assuming a positive effect.
+
 ## Figures
 
-`self_attention_training` has four panels:
+Figure 1 consists of three separate SVG plots:
 
-1. First-copy and repeat loss.
-2. First-copy and repeat accuracy.
-3. Previous-token attention for all layer-1 heads.
-4. Induction attention for all layer-2 heads.
+1. `self_attention_accuracy.svg` shows first-copy and repeat accuracy. Cross-entropy remains in the numerical table and is not plotted.
+2. `self_attention_previous.svg` shows previous-token attention for all layer-1 heads.
+3. `self_attention_induction.svg` shows induction attention for all layer-2 heads.
 
-`self_attention_attention_maps` shows all eight attention maps for the first shortest-prefix evaluation sequence. The selection rule does not use prediction quality. Rows are queries, columns are keys, and dashed lines mark the repeat boundary.
+`self_attention_attention_maps` is figure 2 and shows all eight attention maps for the first shortest-prefix evaluation sequence. The selection rule does not use prediction quality. Rows are queries, columns are keys, and dashed lines mark the repeat boundary.
 
 ## Investigation observations
 

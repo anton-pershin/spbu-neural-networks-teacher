@@ -3,11 +3,20 @@
 import json
 from html import escape
 
-from spbunn.attention.analysis import InductionExample, InductionFrame, ProbabilityView
+from spbunn.attention.analysis import (
+    AblationResult,
+    InductionExample,
+    InductionFrame,
+    ProbabilityView,
+)
 
 
 def build_self_attention_animations(
-    example: InductionExample, *, ordinary_vocab_size: int, interval_ms: int
+    example: InductionExample,
+    *,
+    ordinary_vocab_size: int,
+    interval_ms: int,
+    ablations: tuple[AblationResult, ...],
 ) -> str:
     """Return two independently controlled inline HTML animations."""
     if not example.frames:
@@ -19,7 +28,7 @@ def build_self_attention_animations(
     sections = "\n".join(
         (
             _circuit_section(example, ordinary_vocab_size),
-            _prediction_section(example, ordinary_vocab_size),
+            _prediction_section(example, ordinary_vocab_size, ablations),
         )
     )
     script = _ANIMATION_SCRIPT.replace("__PAYLOAD__", json_payload)
@@ -101,10 +110,15 @@ has a yellow outline.</p>
 <table><thead><tr><th>Layer-2 head</th><th>Attention to green source</th>
 <th>Direct contribution to target logit</th></tr></thead>
 <tbody>{head_rows}</tbody></table>
+{_DIRECT_CONTRIBUTION_MATH}
 </section>"""
 
 
-def _prediction_section(example: InductionExample, ordinary_vocab_size: int) -> str:
+def _prediction_section(
+    example: InductionExample,
+    ordinary_vocab_size: int,
+    ablations: tuple[AblationResult, ...],
+) -> str:
     first = example.frames[0]
     prediction_label = _token_label(first.predicted_token, ordinary_vocab_size)
     no_induction_label = _token_label(
@@ -154,7 +168,77 @@ always includes the target.</p>
 <table><thead><tr><th>Token</th><th>Ordinary</th><th>Without layer-2 heads</th>
 <th>Without previous-token head</th></tr></thead>
 <tbody id="prediction-probability-body">{probability_rows}</tbody></table>
+{_prediction_conclusion(example, ablations)}
 </section>"""
+
+
+def _prediction_conclusion(
+    example: InductionExample, ablations: tuple[AblationResult, ...]
+) -> str:
+    frames = example.frames
+    count = len(frames)
+    normal_mean = sum(frame.target_probability for frame in frames) / count
+    no_induction_mean = (
+        sum(frame.without_induction_probability for frame in frames) / count
+    )
+    no_previous_mean = (
+        sum(frame.without_previous_probability for frame in frames) / count
+    )
+    normal_correct = sum(
+        frame.predicted_token == frame.target_token for frame in frames
+    )
+    no_induction_correct = sum(
+        frame.without_induction_prediction == frame.target_token for frame in frames
+    )
+    no_previous_correct = sum(
+        frame.without_previous_prediction == frame.target_token for frame in frames
+    )
+    baseline = ablations[0].metrics
+    without_induction = next(
+        item for item in ablations if item.name == "Ablate all layer-2 heads"
+    ).metrics
+    positive_contribution = (
+        normal_mean > no_induction_mean
+        and without_induction.repeat_loss > baseline.repeat_loss
+        and without_induction.repeat_accuracy < baseline.repeat_accuracy
+    )
+    if positive_contribution:
+        claim = (
+            "The learned induction heads make a substantial causal contribution "
+            "to repeated-token prediction in this model."
+        )
+        interpretation = (
+            "The fixed evaluation batch supports this positive conclusion. Thus "
+            "the attention pattern is not only a visual correlation: removing "
+            "the heads destroys the useful copying behavior."
+        )
+    else:
+        claim = (
+            "This run does not show a consistent positive causal contribution "
+            "from induction heads."
+        )
+        interpretation = (
+            "The fixed evaluation batch does not support a positive induction-head "
+            "contribution in this run. This configuration did not learn a useful "
+            "induction circuit."
+        )
+    return f"""
+<div class="animation-conclusion">
+<h3>Conclusion from section 7</h3>
+<p><strong>{claim}</strong> Across the {count} animated
+queries, the ordinary model predicts the target in {normal_correct}/{count} cases
+and gives it mean probability {100 * normal_mean:.2f}%. After all-layer-2
+ablation, there are {no_induction_correct}/{count} correct predictions and
+{100 * no_induction_mean:.2f}% mean target probability. After previous-token-head
+ablation, there are {no_previous_correct}/{count} correct predictions and
+{100 * no_previous_mean:.2f}% mean target probability.</p>
+<p>{interpretation} Ablating all layer-2 heads changes repeat loss from
+{baseline.repeat_loss:.6f} to {without_induction.repeat_loss:.6f} and repeat
+accuracy from {100 * baseline.repeat_accuracy:.2f}% to
+{100 * without_induction.repeat_accuracy:.2f}%. This conclusion applies to the
+trained synthetic model. It does not establish the same effect size in other
+models or tasks.</p>
+</div>"""
 
 
 def _controls(name: str, frame_count: int) -> str:
@@ -268,9 +352,40 @@ def _safe_json(payload: object) -> str:
     )
 
 
+_DIRECT_CONTRIBUTION_MATH = r"""
+<div class="math-explanation">
+<h3>What “direct contribution to target logit” means mathematically</h3>
+<p>For query position \(t\), target token \(y\), and layer-2 head \(h\), let
+\(\bm{o}_{t,h}=\sum_j a_{t,j,h}\bm{v}_{j,h}\) be the pre-projection head output.
+Here \(a_{t,j,h}\) is the attention weight and \(\bm{v}_{j,h}\) is the value at
+key position \(j\). Let \(O_h\) be this head's slice of the output projection and
+let \(\bm{u}_y^T\) be the target token's row of the unembedding matrix. The
+quantity shown in the table is</p>
+\[
+c_{t,h}(y)
+=\bm{u}_y^T O_h\bm{o}_{t,h}
+=\sum_j a_{t,j,h}\bm{u}_y^T O_h\bm{v}_{j,h}.
+\]
+<p>Thus attention determines which values enter the head output. The output
+projection and unembedding convert that output into a target-logit contribution.
+The units are logits, not probabilities. Positive \(c_{t,h}(y)\) increases the
+target logit; negative \(c_{t,h}(y)\) decreases it.</p>
+<p>If all layer-2 heads are ablated, their complete contribution disappears.
+Writing the target logit without these heads as \(z_{t,y}^{\mathrm{no\ L2}}\), the
+ordinary target logit is exactly</p>
+\[
+z_{t,y}=z_{t,y}^{\mathrm{no\ L2}}+\sum_{h=1}^{H}c_{t,h}(y).
+\]
+<p>This is why the displayed logit difference equals the sum of the head
+contributions. A target-probability change also depends on every other token's
+logit through softmax, so the logit equation is the more direct measurement.</p>
+</div>"""
+
+
 _ANIMATION_SCRIPT = r"""
 <style>
 .induction-animation { margin: 1.5rem 0 2.5rem; }
+.animation-conclusion { background: #e8f5e9; border-left: 5px solid #36873d; padding: 0.8rem 1rem; margin-top: 1rem; }
 .animation-controls { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .animation-controls button { padding: 0.45rem 0.85rem; }
 .animation-status { font-weight: 600; }

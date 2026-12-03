@@ -1,6 +1,7 @@
 """HTML report and Matplotlib figures for learned induction heads."""
 
 from html import escape
+from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -11,7 +12,21 @@ from spbunn.attention.pipeline import SelfAttentionResult
 from spbunn.reporting.models import FigureModel, ReportModel
 from spbunn.reporting.self_attention_animation import build_self_attention_animations
 
-FIGURE_STEMS = ("self_attention_training", "self_attention_attention_maps")
+FIGURE_STEMS = (
+    "self_attention_accuracy",
+    "self_attention_previous",
+    "self_attention_induction",
+    "self_attention_attention_maps",
+)
+_FIGURE_RC: Any = {
+    "font.size": 12,
+    "axes.labelsize": 14,
+    "xtick.labelsize": 12,
+    "ytick.labelsize": 12,
+    "legend.fontsize": 12,
+    "lines.linewidth": 2,
+    "svg.fonttype": "none",
+}
 
 
 def build_self_attention_report(result: SelfAttentionResult) -> ReportModel:
@@ -26,27 +41,51 @@ def build_self_attention_report(result: SelfAttentionResult) -> ReportModel:
             "not distributed."
         )
     )
+    induction_caption = (
+        "Several heads acquire the behavior, so the induction-reading role "
+        "can be distributed."
+        if settings.model.n_heads > 1
+        else "The single layer-2 head is shown; induction is not distributed."
+    )
     animations = build_self_attention_animations(
         result.example,
         ordinary_vocab_size=settings.data.ordinary_vocab_size,
         interval_ms=settings.report.animation_interval_ms,
+        ablations=result.ablations,
     )
     html_content = _report_html(result, animations)
     figures = (
         FigureModel(
-            figure=_training_figure(result),
+            figure=_accuracy_figure(result),
             artifact_name=FIGURE_STEMS[0],
             caption=(
-                "Figure 1 — Training and circuit formation. Top left: first-copy "
-                "and repeat cross-entropy. Top right: next-token accuracy. Bottom: "
-                "previous-token attention for every layer-1 head and induction "
-                "attention for every layer-2 head at configured checkpoints. "
-                "Scores are descriptive measurements, not acceptance thresholds."
+                "Figure 1a — Next-token accuracy during training. First-copy "
+                "accuracy remains low because random tokens are not predictable "
+                "from one copy. Repeat accuracy rises as the model learns to use "
+                "context. Cross-entropy is intentionally not plotted here."
+            ),
+        ),
+        FigureModel(
+            figure=_head_score_figure(result, layer=0),
+            artifact_name=FIGURE_STEMS[1],
+            caption=(
+                "Figure 1b — Previous-token attention during training for every "
+                "layer-1 head. The selected head develops a strong off-diagonal "
+                "pattern. Scores are descriptive measurements, not acceptance "
+                "thresholds."
+            ),
+        ),
+        FigureModel(
+            figure=_head_score_figure(result, layer=1),
+            artifact_name=FIGURE_STEMS[2],
+            caption=(
+                "Figure 1c — Induction attention during training for every layer-2 "
+                f"head. {induction_caption}"
             ),
         ),
         FigureModel(
             figure=_attention_map_figure(result),
-            artifact_name=FIGURE_STEMS[1],
+            artifact_name=FIGURE_STEMS[3],
             caption=(
                 "Figure 2 — Learned attention maps for the concrete repeated "
                 "sequence. Rows are query positions and columns are key positions. "
@@ -65,73 +104,64 @@ def build_self_attention_report(result: SelfAttentionResult) -> ReportModel:
     )
 
 
-def _training_figure(result: SelfAttentionResult) -> Figure:
+def _accuracy_figure(result: SelfAttentionResult) -> Figure:
     history = result.history
     steps = np.asarray([item.step for item in history])
-    with plt.rc_context(
-        {
-            "font.size": 12,
-            "axes.labelsize": 14,
-            "xtick.labelsize": 12,
-            "ytick.labelsize": 12,
-            "legend.fontsize": 12,
-            "lines.linewidth": 2,
-            "svg.fonttype": "none",
-        }
-    ):
-        fig, axes = plt.subplots(2, 2, figsize=(14, 10))
-        for metric, axis, ylabel in (
-            ("loss", axes[0, 0], "Cross-entropy (nats)"),
-            ("accuracy", axes[0, 1], "Accuracy (%)"),
-        ):
-            for region, label in (("first", "First copy"), ("repeat", "Repeat")):
-                attribute = (
-                    f"{region}_{metric}" if metric == "accuracy" else f"{region}_loss"
-                )
-                values = np.asarray(
-                    [getattr(item.evaluation.metrics, attribute) for item in history]
-                )
-                if metric == "accuracy":
-                    values = 100 * values
-                x_values, y_values = _prune(
-                    steps, values, result.settings.report.figure_max_points
-                )
-                axis.plot(x_values, y_values, marker="o", markersize=5, label=label)
-            axis.set_xlabel("Training update")
-            axis.set_ylabel(ylabel)
-            axis.grid(alpha=0.25)
-            axis.legend()
-        for layer, axis, title in (
-            (0, axes[1, 0], "Previous-token attention"),
-            (1, axes[1, 1], "Induction attention"),
-        ):
-            for head in range(result.settings.model.n_heads):
-                head_id = HeadId(layer, head)
-                values = np.asarray(
-                    [
-                        (
-                            item.evaluation.attention.previous[head_id]
-                            if layer == 0
-                            else item.evaluation.attention.induction[head_id]
-                        )
-                        for item in history
-                    ]
-                )
-                x_values, y_values = _prune(
-                    steps, values, result.settings.report.figure_max_points
-                )
-                axis.plot(
-                    x_values,
-                    y_values,
-                    marker="o",
-                    markersize=4,
-                    label=head_id.display_name,
-                )
-            axis.set_xlabel("Training update")
-            axis.set_ylabel("Mean attention weight")
-            axis.set_ylim(0, 1)
-            axis.grid(alpha=0.25)
-            axis.legend(title=title)
+    with plt.rc_context(_FIGURE_RC):
+        fig, axis = plt.subplots(figsize=(8, 6))
+        for region, label in (("first", "First copy"), ("repeat", "Repeat")):
+            values = 100 * np.asarray(
+                [
+                    getattr(item.evaluation.metrics, f"{region}_accuracy")
+                    for item in history
+                ]
+            )
+            x_values, y_values = _prune(
+                steps, values, result.settings.report.figure_max_points
+            )
+            axis.plot(x_values, y_values, marker="o", markersize=5, label=label)
+        axis.set_xlabel("Training update")
+        axis.set_ylabel("Accuracy (%)")
+        axis.set_ylim(0, 100)
+        axis.grid(alpha=0.25)
+        axis.legend()
+        fig.tight_layout()
+    return fig
+
+
+def _head_score_figure(result: SelfAttentionResult, *, layer: int) -> Figure:
+    history = result.history
+    steps = np.asarray([item.step for item in history])
+    title = "Previous-token attention" if layer == 0 else "Induction attention"
+    with plt.rc_context(_FIGURE_RC):
+        fig, axis = plt.subplots(figsize=(8, 6))
+        for head in range(result.settings.model.n_heads):
+            head_id = HeadId(layer, head)
+            values = np.asarray(
+                [
+                    (
+                        item.evaluation.attention.previous[head_id]
+                        if layer == 0
+                        else item.evaluation.attention.induction[head_id]
+                    )
+                    for item in history
+                ]
+            )
+            x_values, y_values = _prune(
+                steps, values, result.settings.report.figure_max_points
+            )
+            axis.plot(
+                x_values,
+                y_values,
+                marker="o",
+                markersize=4,
+                label=head_id.display_name,
+            )
+        axis.set_xlabel("Training update")
+        axis.set_ylabel("Mean attention weight")
+        axis.set_ylim(0, 1)
+        axis.grid(alpha=0.25)
+        axis.legend(title=title)
         fig.tight_layout()
     return fig
 
@@ -189,8 +219,6 @@ def _attention_map_figure(result: SelfAttentionResult) -> Figure:
 def _report_html(result: SelfAttentionResult, animations: str) -> str:
     settings = result.settings
     final = result.final.metrics
-    generalization = result.generalization.metrics
-    generalization_title = f"{settings.generalization.repeats}-copy generalization"
     distributed_text = (
         "The table includes every head because induction reading is distributed."
         if settings.model.n_heads > 1
@@ -256,8 +284,9 @@ norm {result.parameter_update_norm:.6f}. This run took
 {result.elapsed_seconds:.2f} seconds on its execution environment; runtime is not
 a portable guarantee.</p>
 {_metrics_table("Final two-copy evaluation", final)}
-<p>Figure 1 separates first-copy and repeat targets. It also shows how the
-previous-token and induction scores change at the configured checkpoints.</p>
+<p>Figure 1a compares first-copy and repeat accuracy. Figures 1b and 1c show how
+previous-token and induction scores change at the configured checkpoints.
+Cross-entropy remains in the numerical table above and is not plotted.</p>
 </section>
 <section>
 <h2>4. Score definitions and selected heads</h2>
@@ -283,16 +312,7 @@ corresponding positions in the first copy.</p>
 </section>
 {animations}
 <section>
-<h2>8. Generalization from two copies to {settings.generalization.repeats}</h2>
-<p>Training used two copies. The following fixed evaluation uses prefixes of
-{settings.generalization.prefix_length} random tokens repeated
-{settings.generalization.repeats} times without retraining. Generalization
-induction scores sum attention over all earlier canonical copies.</p>
-{_metrics_table(generalization_title, generalization)}
-{_generalization_head_scores_table(result)}
-</section>
-<section>
-<h2>9. Output-value copying</h2>
+<h2>8. Output-value copying</h2>
 <p>For each head, the direct token path is
 \(C_h=E V_h^T O_h^T U^T\) under the row-vector convention. A positive diagonal
 means that the path increases the logit of the same token it reads. This is the
@@ -300,7 +320,7 @@ copying property required by the empirical induction-head definition. The
 measurement includes the complete probe vocabulary, including BOS and PAD.</p>
 </section>
 <section>
-<h2>10. Full head-output ablations</h2>
+<h2>9. Full head-output ablations</h2>
 <p>Ablation zeros a head's output before its output projection. Layer-1 ablation
 can change later attention and values. These are full head-output ablations,
 not Olsson et al.'s pattern-preserving ablations. A small effect from ablating
@@ -308,7 +328,7 @@ one layer-2 head is consistent with redundancy across the other induction heads.
 {_ablation_table(result.ablations)}
 </section>
 <section>
-<h2>11. Scope and limitations</h2>
+<h2>10. Scope and limitations</h2>
 <ul>
 <li>The result concerns this small synthetic task. It does not demonstrate
 natural-language in-context learning, fuzzy induction, or semantic generalization.</li>
@@ -323,7 +343,7 @@ K-composition parameter expansion, which is outside this increment.</li>
 </ul>
 </section>
 <section>
-<h2>12. Reproducibility</h2>
+<h2>11. Reproducibility</h2>
 <p>Data and model construction use separate deterministic seed schedules. The
 fixed two-copy evaluation seed is {settings.evaluation.seed}; the fixed
 {settings.generalization.repeats}-copy seed is {settings.generalization.seed}.
@@ -360,20 +380,6 @@ def _head_scores_table(result: SelfAttentionResult) -> str:
         )
     return f"""<table><thead><tr><th>Head</th><th>Previous score</th>
 <th>Induction score</th><th>OV diagonal mean</th><th>Diagonal minus off-diagonal</th></tr></thead>
-<tbody>{''.join(rows)}</tbody></table>"""
-
-
-def _generalization_head_scores_table(result: SelfAttentionResult) -> str:
-    rows = []
-    for head in sorted(result.generalization.attention.previous):
-        rows.append(
-            f"<tr><td>{head.display_name}</td>"
-            f"<td>{result.generalization.attention.previous[head]:.6f}</td>"
-            f"<td>{result.generalization.attention.induction[head]:.6f}</td></tr>"
-        )
-    return f"""<table>
-<caption>{result.settings.generalization.repeats}-copy head scores</caption>
-<thead><tr><th>Head</th><th>Previous score</th><th>Induction score</th></tr></thead>
 <tbody>{''.join(rows)}</tbody></table>"""
 
 

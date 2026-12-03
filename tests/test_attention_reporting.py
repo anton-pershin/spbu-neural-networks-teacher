@@ -3,6 +3,7 @@
 import json
 import re
 from collections.abc import Sized
+from dataclasses import replace
 from typing import cast
 
 import matplotlib.pyplot as plt
@@ -12,6 +13,7 @@ from spbunn.attention.pipeline import (
     produce_self_attention_input,
 )
 from spbunn.reporting.self_attention import FIGURE_STEMS, build_self_attention_report
+from spbunn.reporting.self_attention_animation import _prediction_conclusion
 from tests.attention_dom import run_animation_dom_checks
 from tests.attention_helpers import (
     compose_self_attention_config,
@@ -36,7 +38,6 @@ def test_report_contains_equations_results_animations_and_limits() -> None:
             "induction score",
             "Output-value copying",
             "Full head-output ablations",
-            "4-copy generalization",
             "not an exact reproduction",
             "does not demonstrate",
             "K-composition",
@@ -44,13 +45,25 @@ def test_report_contains_equations_results_animations_and_limits() -> None:
             "Animation 2",
             "All layer-2 heads ablated",
             "Previous-token head ablated",
+            "direct contribution to target logit",
+            "Conclusion from section 7",
+            "causal contribution",
+            r"\bm{u}_y^T O_h\bm{o}_{t,h}",
+            r"z_{t,y}^{\mathrm{no\ L2}}",
+            r"\sum_{h=1}^{H}c_{t,h}(y)",
         ):
             assert content in normalized_html, content
-        assert "4-copy head scores" in html
-        for head_id in result.copying:
-            assert f"{result.generalization.attention.previous[head_id]:.6f}" in html
-            assert f"{result.generalization.attention.induction[head_id]:.6f}" in html
+        assert "<h2>8. Generalization" not in html
+        assert "4-copy head scores" not in html
         assert "echo head" not in html.lower()
+        normal_mean = sum(
+            frame.target_probability for frame in result.example.frames
+        ) / len(result.example.frames)
+        no_induction_mean = sum(
+            frame.without_induction_probability for frame in result.example.frames
+        ) / len(result.example.frames)
+        assert f"{100 * normal_mean:.2f}%" in html
+        assert f"{100 * no_induction_mean:.2f}%" in html
         for name in ("circuit", "prediction"):
             for control in ("play", "pause", "prev", "next"):
                 assert f'id="{name}-{control}"' in html
@@ -104,9 +117,12 @@ def test_figures_use_readable_local_fonts_and_labels() -> None:
     try:
         assert plt.rcParams["font.size"] == previous_font_size
         assert plt.rcParams["svg.fonttype"] == previous_svg_fonttype
-        training, attention_maps = report.figures
-        for axis in training.figure.axes:
+        accuracy, previous, induction, attention_maps = report.figures
+        for figure in (accuracy, previous, induction):
+            assert len(figure.figure.axes) == 1
+            axis = figure.figure.axes[0]
             assert axis.get_title() == ""
+            assert axis.get_ylabel() != "Cross-entropy (nats)"
             assert float(axis.xaxis.label.get_fontsize()) == 14
             assert float(axis.yaxis.label.get_fontsize()) == 14
             for tick in axis.get_xticklabels() + axis.get_yticklabels():
@@ -115,6 +131,9 @@ def test_figures_use_readable_local_fonts_and_labels() -> None:
             for line in axis.lines:
                 assert line.get_linewidth() == 2
                 assert len(cast(Sized, line.get_xdata())) <= 4
+        assert accuracy.figure.axes[0].get_ylabel() == "Accuracy (%)"
+        assert previous.figure.axes[0].get_ylabel() == "Mean attention weight"
+        assert induction.figure.axes[0].get_ylabel() == "Mean attention weight"
         map_axes = [axis for axis in attention_maps.figure.axes if axis.get_title()]
         assert len(map_axes) == 8
         for axis in map_axes:
@@ -128,6 +147,60 @@ def test_figures_use_readable_local_fonts_and_labels() -> None:
             plt.close(figure.figure)
 
 
+def test_conclusion_branches_follow_measured_direction() -> None:
+    result = reduced_self_attention_result()
+    ordinary_vocab_size = result.settings.data.ordinary_vocab_size
+    for positive in (True, False):
+        frames = []
+        for frame in result.example.frames:
+            wrong_token = (frame.target_token + 1) % ordinary_vocab_size
+            frames.append(
+                replace(
+                    frame,
+                    target_probability=0.8 if positive else 0.1,
+                    without_induction_probability=0.1 if positive else 0.8,
+                    without_previous_probability=0.2 if positive else 0.9,
+                    predicted_token=frame.target_token if positive else wrong_token,
+                    without_induction_prediction=(
+                        wrong_token if positive else frame.target_token
+                    ),
+                    without_previous_prediction=(
+                        wrong_token if positive else frame.target_token
+                    ),
+                )
+            )
+        example = replace(result.example, frames=tuple(frames))
+        ablations = list(result.ablations)
+        ablations[0] = replace(
+            ablations[0],
+            metrics=replace(
+                ablations[0].metrics,
+                repeat_loss=0.2 if positive else 2.0,
+                repeat_accuracy=0.9 if positive else 0.05,
+            ),
+        )
+        ablations[3] = replace(
+            ablations[3],
+            metrics=replace(
+                ablations[3].metrics,
+                repeat_loss=2.0 if positive else 0.2,
+                repeat_accuracy=0.05 if positive else 0.9,
+            ),
+        )
+
+        html = _prediction_conclusion(example, tuple(ablations))
+
+        if positive:
+            assert "substantial causal contribution" in html
+            assert "destroys the useful copying behavior" in html
+            assert "does not support a positive" not in html
+        else:
+            assert "does not show a consistent positive causal contribution" in html
+            assert "does not support a positive induction-head contribution" in html
+            assert "destroys the useful copying behavior" not in html
+            assert "reduces this to" not in html
+
+
 def test_single_head_and_three_copy_configuration_builds_complete_report() -> None:
     settings = produce_self_attention_input(
         compose_self_attention_config(
@@ -139,11 +212,12 @@ def test_single_head_and_three_copy_configuration_builds_complete_report() -> No
     report = build_self_attention_report(result)
     try:
         html = report.html_content
-        assert "two copies to 3" in html
-        assert "3-copy head scores" in html
+        assert "<h2>8. Generalization" not in html
         assert "sum of the 1 direct head contributions" in html
         assert "induction is not distributed" in html
-        map_axes = [axis for axis in report.figures[1].figure.axes if axis.get_title()]
+        assert "single layer-2 head" in report.figures[2].caption
+        assert "Several heads acquire" not in report.figures[2].caption
+        map_axes = [axis for axis in report.figures[3].figure.axes if axis.get_title()]
         assert len(map_axes) == 2
         assert len(result.example.frames[0].head_target_logit_contributions) == 1
         run_animation_dom_checks(html)

@@ -144,11 +144,15 @@ def test_executable_pipeline_writes_complete_offline_report(tmp_path: Path) -> N
     assert 'id="circuit-play"' in html and 'id="prediction-play"' in html
     run_animation_dom_checks(html)
     image_names = re.findall(r'<img src="([^"]+)"', html)
-    assert len(image_names) == 2
+    assert len(image_names) == 4
     assert {Path(name).stem for name in image_names} == {
-        "self_attention_training",
+        "self_attention_accuracy",
+        "self_attention_previous",
+        "self_attention_induction",
         "self_attention_attention_maps",
     }
+    for image_name in image_names[:3]:
+        assert Path(image_name).suffix == ".svg"
     for image_name in image_names:
         image_path = run_directory / image_name
         assert image_path.is_file()
