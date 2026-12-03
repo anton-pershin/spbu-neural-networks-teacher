@@ -1,0 +1,37 @@
+defaults:
+  - _self_
+  - user_settings: user_settings
+  - hydra: base
+
+result_dir: ${user_settings.result_dir}
+hydra_root: ${user_settings.hydra_root}
+hydra_dir: ${user_settings.hydra_dir}
+
+data:
+  ordinary_vocab_size: 8
+  minimum_prefix_length: 3
+  maximum_prefix_length: 4
+model:
+  d_model: 16
+  n_heads: 4
+training:
+  steps: 6
+  batch_size: 4
+  learning_rate: 0.003
+  weight_decay: 0.01
+  log_every: 2
+  model_seed: 42
+  data_seed: 1042
+evaluation:
+  batch_size: 8
+  seed: 99999
+generalization:
+  prefix_length: 3
+  repeats: 4
+  batch_size: 8
+  seed: 55555
+report:
+  title: Test self-attention report
+  artifact_name: test_self_attention.html
+  figure_max_points: 4
+  animation_interval_ms: 100
