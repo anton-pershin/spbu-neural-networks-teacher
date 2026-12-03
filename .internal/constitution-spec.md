@@ -176,6 +176,16 @@ flowchart LR
   B -- "Report model" --> C["Report writer"]
 ```
 
+**Encoder-decoder training — `encoder_decoder.py` orchestrator**
+
+```mermaid
+flowchart LR
+  O["Encoder-decoder orchestrator"] -. invokes .-> P["Packaged corpus and settings producer"]
+  P -- "Attributed splits, BPE tokenizers, and validated settings" --> T["No-attention trainer and checkpoint evaluator"]
+  T -- "Histories, best metrics, and translations" --> B["Encoder-decoder report builder"]
+  B -- "Report model" --> C["Report writer"]
+```
+
 #### 4.2. Core components
 
 **Orchestrators and pipeline-specific filters.** Each orchestrator is a thin Hydra entry point at the path shown below. It resolves configuration, constructs the filters, connects their pipes, and invokes them in the order shown in section 4.1. It contains no numerical experiment, figure-rendering, or report-persistence logic.
@@ -194,6 +204,7 @@ flowchart LR
 | `spbunn/scripts/ngram.py` | Load and hash-check the offline NLTK Alice corpus; preprocess sentences and construct splits, vocabulary, and experiment settings | Train count-based n-gram models; select smoothing; evaluate perplexity and sparsity; calculate conditional distributions and generate samples | N-gram report builder |
 | `spbunn/scripts/bptt_instability.py` | Validate synthetic copy-task, adding-task, initialization, seed, length, and dtype-audit settings | Generate deterministic batches; unroll vanilla RNNs; measure retained hidden-state adjoints and numerical diagnostics | BPTT instability report builder |
 | `spbunn/scripts/gradient_flow_audit.py` | Validate fixed-gap copy-task, model, training, evaluation, audit, seed, and dtype settings | Train matched RNN/LSTM arms; evaluate reproduction positions; measure full and direct cell-path gradients and forget-gate diagnostics | Gradient flow report builder |
+| `spbunn/scripts/encoder_decoder.py` | Load and hash-check the attributed parallel corpus; select splits; fit training-only BPE; validate model, training, checkpoint, decoding, seed, and runtime settings | Train a final-state-only bidirectional-GRU encoder-decoder without attention; measure loss, exact match, and gradients; select the best validation checkpoint and decode examples | Encoder-decoder report builder |
 
 Producers only generate or load experiment input. Transformers only compute numerical results. Each report builder is a reducer that converts its pipeline's results into a report model containing HTML content, figure objects, and artifact names. Report builders may share presentation utilities but own their pipeline-specific explanatory content. Reusable model, training, and numerical utilities are explicit dependencies of producer and transformer filters; they do not write artifacts or own pipeline orchestration.
 
@@ -201,8 +212,8 @@ Producers only generate or load experiment input. Transformers only compute nume
 
 | Pipe | Contents |
 |---|---|
-| Experiment input | Pipeline-specific images, kernels, numerical grids, samples, training data, word frequencies, held-out words, model settings, and hyperparameter grids |
-| Experiment result | Numerical curves, transformed images, predictions, training histories, gradients, norms, Jacobian metrics, optimization results, token sequences, merge traces, and token-count metrics |
+| Experiment input | Pipeline-specific images, kernels, numerical grids, samples, training data, parallel sentence pairs, BPE tokenizers, word frequencies, held-out words, model settings, and hyperparameter grids |
+| Experiment result | Numerical curves, transformed images, predictions, translations, training histories, gradients, norms, Jacobian metrics, optimization results, token sequences, merge traces, and token-count metrics |
 | Report model | HTML content, figure objects, artifact names, and optional figure captions required by the report |
 
 **Shared report writer.** The report writer is the single consumer used by every pipeline. It writes the report model's HTML with LaTeX support and figures into the Hydra-configured run directory. For each figure, it serializes the SVG representation, saves SVG when its size is at most 102,400 bytes, and otherwise saves PNG instead of SVG. It performs no model fitting or other numerical experiment work.
@@ -220,8 +231,9 @@ Producers only generate or load experiment input. Transformers only compute nume
 | M5 | BPE pipeline | Done | `bpe.py` demonstrates token synthesis on a complete toy trace and evaluates a larger bundled corpus on held-out chapters, producing a complete two-part HTML report and figures through the shared components. |
 | M6 | N-gram language-model pipeline | To do | `ngram.py` trains count-based unigram, bigram, and trigram models on an offline corpus and produces a complete HTML report with perplexity, sparsity, conditional-probability, and generation examples through the shared components. |
 | M7 | Recurrent networks | To do | `bptt_instability.py` demonstrates exponentially vanishing and exploding BPTT gradients in vanilla RNNs on the copy memory task and adding problem. `gradient_flow_audit.py` compares trained default RNN, orthogonally initialized RNN, and LSTM arms on fixed-gap copy tasks, including per-position losses, full and direct cell-path gradients, and forget-gate diagnostics. Both pipelines produce complete HTML reports and figures through the shared components. |
+| M8 | Encoder-decoder machine translation | To do | `encoder_decoder.py` trains a BPE-tokenized bidirectional-GRU encoder-decoder without attention on an offline English-to-Russian corpus. It produces a complete HTML report with an architecture SVG, training histories, gradient diagnostics, intermediate and final translations, and best-validation-checkpoint evaluation through the shared components. |
 
-M2, M3, M4, and M5 may proceed concurrently after M1. M6 and M7 may proceed independently after M1.
+M2, M3, M4, and M5 may proceed concurrently after M1. M6 and M7 may proceed independently after M1. M8 may proceed after M5.
 
 ```mermaid
 flowchart TD
@@ -231,4 +243,5 @@ flowchart TD
   M1 --> M5["M5: BPE pipeline"]
   M1 --> M6["M6: N-gram language-model pipeline"]
   M1 --> M7["M7: Recurrent networks"]
+  M5 --> M8["M8: Encoder-decoder machine translation"]
 ```

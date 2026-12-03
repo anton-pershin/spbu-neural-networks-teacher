@@ -1,0 +1,38 @@
+defaults:
+  - _self_
+  - user_settings: user_settings
+  - hydra: base
+
+result_dir: ${user_settings.result_dir}
+hydra_root: ${user_settings.hydra_root}
+hydra_dir: ${user_settings.hydra_dir}
+
+corpus:
+  resource: encoder-decoder-en-ru.tsv
+  sha256: ae874fbf2d9b1ab133685571f42e560dca0f69df8a951e8bf66cdca06563deff
+  training_pairs: 40000
+  validation_pairs: 1000
+  test_pairs: 1000
+  bpe_merges: 1000
+model:
+  embedding_size: 128
+  hidden_size: 256
+  dropout: 0.2
+training:
+  epochs: 40
+  batch_size: 64
+  evaluation_batch_size: 64
+  learning_rate: 0.001
+  gradient_clip: 1.0
+  model_seed: 42
+  data_seed: 1000
+  maximum_generated_tokens: 64
+  training_probe_pairs: 1000
+  torch_threads: 4
+  checkpoint_epochs: [0, 1, 2, 4, 8, 12, 16, 20, 30, 40]
+report:
+  title: Training an encoder-decoder for English-to-Russian translation
+  artifact_name: encoder_decoder.html
+  architecture_figure_name: encoder_decoder_architecture
+  training_figure_name: encoder_decoder_training
+  gradients_figure_name: encoder_decoder_gradients
