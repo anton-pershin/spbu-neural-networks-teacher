@@ -202,6 +202,11 @@ def _prediction_conclusion(
         and without_induction.repeat_loss > baseline.repeat_loss
         and without_induction.repeat_accuracy < baseline.repeat_accuracy
     )
+    negative_contribution = (
+        normal_mean <= no_induction_mean
+        and without_induction.repeat_loss <= baseline.repeat_loss
+        and without_induction.repeat_accuracy >= baseline.repeat_accuracy
+    )
     if positive_contribution:
         claim = (
             "The learned induction heads make a substantial causal contribution "
@@ -212,7 +217,7 @@ def _prediction_conclusion(
             "the attention pattern is not only a visual correlation: removing "
             "the heads destroys the useful copying behavior."
         )
-    else:
+    elif negative_contribution:
         claim = (
             "This run does not show a consistent positive causal contribution "
             "from induction heads."
@@ -221,6 +226,16 @@ def _prediction_conclusion(
             "The fixed evaluation batch does not support a positive induction-head "
             "contribution in this run. This configuration did not learn a useful "
             "induction circuit."
+        )
+    else:
+        claim = (
+            "The animated-frame and fixed-batch measurements are mixed, so they "
+            "do not support a simple causal conclusion."
+        )
+        interpretation = (
+            "The measurements do not agree about the induction-head contribution. "
+            "This configuration needs further investigation before I can conclude "
+            "that a useful induction circuit formed."
         )
     return f"""
 <div class="animation-conclusion">

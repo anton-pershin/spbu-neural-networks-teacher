@@ -47,7 +47,6 @@ def test_report_contains_equations_results_animations_and_limits() -> None:
             "Previous-token head ablated",
             "direct contribution to target logit",
             "Conclusion from section 7",
-            "causal contribution",
             r"\bm{u}_y^T O_h\bm{o}_{t,h}",
             r"z_{t,y}^{\mathrm{no\ L2}}",
             r"\sum_{h=1}^{H}c_{t,h}(y)",
@@ -199,6 +198,39 @@ def test_conclusion_branches_follow_measured_direction() -> None:
             assert "does not support a positive induction-head contribution" in html
             assert "destroys the useful copying behavior" not in html
             assert "reduces this to" not in html
+
+    mixed_example = replace(
+        result.example,
+        frames=tuple(
+            replace(
+                frame,
+                target_probability=0.1,
+                without_induction_probability=0.8,
+                without_previous_probability=0.9,
+            )
+            for frame in result.example.frames
+        ),
+    )
+    mixed_ablations = list(result.ablations)
+    mixed_ablations[0] = replace(
+        mixed_ablations[0],
+        metrics=replace(
+            mixed_ablations[0].metrics, repeat_loss=0.2, repeat_accuracy=0.9
+        ),
+    )
+    mixed_ablations[3] = replace(
+        mixed_ablations[3],
+        metrics=replace(
+            mixed_ablations[3].metrics, repeat_loss=2.0, repeat_accuracy=0.05
+        ),
+    )
+
+    mixed_html = _prediction_conclusion(mixed_example, tuple(mixed_ablations))
+
+    assert "measurements are mixed" in mixed_html
+    assert "do not support a simple causal conclusion" in mixed_html
+    assert "does not support a positive induction-head contribution" not in mixed_html
+    assert "destroys the useful copying behavior" not in mixed_html
 
 
 def test_single_head_and_three_copy_configuration_builds_complete_report() -> None:
